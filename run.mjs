@@ -1,20 +1,25 @@
 // The unhype renderer. Pulls render jobs from the engine, draws each one with HyperFrames, uploads the files.
-// Needs ENGINE_URL and RENDER_KEY in the environment. Runs on GitHub Actions; can also run on a laptop.
-import { buildJob } from "./build.mjs";
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
-
+// Needs ENGINE_URL. On GitHub Actions it signs in with GitHub's own workflow token (no stored secret);
+// on a laptop, set RENDER_KEY instead.
 const ENGINE = (process.env.ENGINE_URL || "").replace(/\/$/, "");
 const KEY = process.env.RENDER_KEY || "";
-if (!/^https:\/\//.test(ENGINE) || !KEY) { console.error("Set ENGINE_URL (https) and RENDER_KEY."); process.exit(1); }
-const auth = { authorization: "Bearer " + KEY };
+const OIDC_URL = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, OIDC_TOKEN = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+if (!/^https:\/\//.test(ENGINE) || !(KEY || (OIDC_URL && OIDC_TOKEN))) { console.error("Set ENGINE_URL (https), and RENDER_KEY when not on GitHub Actions."); process.exit(1); }
+let cached = null, cachedAt = 0;
+async function bearer() {
+  if (KEY) return KEY;
+  if (cached && Date.now() - cachedAt < 120e3) return cached;
+  const r = await fetch(OIDC_URL + "&audience=unhype-render", { headers: { authorization: "Bearer " + OIDC_TOKEN } });
+  if (!r.ok) throw new Error("could not get GitHub's workflow token: " + r.status);
+  cached = (await r.json()).value; cachedAt = Date.now();
+  return cached;
+}
 const HF = ["--yes", "hyperframes@0.10.79"];
 const GSAP = path.resolve("node_modules/gsap/dist/gsap.min.js");
 
 async function api(p, opts = {}, tries = 3) {
   let r;
-  try { r = await fetch(ENGINE + p, { ...opts, headers: { ...auth, ...(opts.headers || {}) } }); }
+  try { r = await fetch(ENGINE + p, { ...opts, headers: { authorization: "Bearer " + await bearer(), ...(opts.headers || {}) } }); }
   catch (e) { if (tries > 1) { await new Promise(ok => setTimeout(ok, 2000)); return api(p, opts, tries - 1); } throw e; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${p}: ${j.error || r.status}`);

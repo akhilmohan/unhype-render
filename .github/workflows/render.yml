@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: render
   cancel-in-progress: false
@@ -23,6 +24,5 @@ jobs:
       - run: npm ci || npm install
       - name: Render
         env:
-          ENGINE_URL: ${{ vars.ENGINE_URL }}
-          RENDER_KEY: ${{ secrets.RENDER_KEY }}
+          ENGINE_URL: https://unhype-stream.mail2akhilmohan.workers.dev
         run: node run.mjs
