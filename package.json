@@ -1,0 +1,7 @@
+{
+  "name": "unhype-render",
+  "private": true,
+  "type": "module",
+  "scripts": { "render": "node run.mjs" },
+  "dependencies": { "gsap": "3.15.0", "hyperframes": "0.10.79" }
+}
