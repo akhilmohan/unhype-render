@@ -5,7 +5,7 @@ const COLORS = { global: "#14213d", kerala: "#1f7a4d", india: "#c2571a", latam: 
 const LOCAL = { kerala: "കേരളം" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // How a top 5's cover looks: "title" (the lead headline alone), "list", "lead", "date" or "number".
-export const COVER_STYLE = "title";
+export const COVER_STYLE = "number";
 const LOCALE = { English: "en-GB", Malayalam: "ml-IN", Spanish: "es-MX", Indonesian: "id-ID" };
 const TZ = { global: "UTC", kerala: "Asia/Kolkata", india: "Asia/Kolkata", latam: "America/Mexico_City", indonesia: "Asia/Jakarta" };
 const TO_KNOW = {
@@ -32,10 +32,13 @@ export function slidesFor(job, coverStyle = COVER_STYLE) {
     { kind: "cover", tag, kicker: d.title, title: d.cover, foot: L.swipe, page: "1 / 2" },
     { kind: "list", title: d.title, items: d.stories.map(s => s.headline), sources: [...new Set(d.stories.flatMap(s => s.sources))], label: L.sources, page: "2 / 2", end: L.more },
   ];
-  const n = d.stories.length + 2;
+  // A top 5: a number card as the hook, then the big lead with the other headlines, then one slide per story.
+  const lead = coverStyle === "number" ? 1 : 0, n = d.stories.length + 2 + lead;
+  const cover = { kind: "cover", tag, kicker: d.title, title: d.cover, items: d.stories.map(s => s.headline), day: dayLine(d), toKnow: TO_KNOW[d.lang]?.[d.kind] || "", foot: L.swipe };
   return [
-    { kind: "cover", style: coverStyle, tag, kicker: d.title, title: d.cover, items: d.stories.map(s => s.headline), day: dayLine(d), toKnow: TO_KNOW[d.lang]?.[d.kind] || "", foot: L.swipe, page: `1 / ${n}` },
-    ...d.stories.map((s, i) => ({ kind: "story", n: i + 1, headline: s.headline, summary: s.summary, sources: s.sources, label: L.sources, page: `${i + 2} / ${n}` })),
+    { ...cover, style: coverStyle, page: `1 / ${n}` },
+    ...(lead ? [{ ...cover, style: "lead", page: `2 / ${n}` }] : []),
+    ...d.stories.map((s, i) => ({ kind: "story", n: i + 1, headline: s.headline, summary: s.summary, sources: s.sources, label: L.sources, page: `${i + 2 + lead} / ${n}` })),
     { kind: "end", tag, line: L.more, page: `${n} / ${n}` },
   ];
 }
