@@ -4,10 +4,23 @@
 const COLORS = { global: "#14213d", kerala: "#1f7a4d", india: "#c2571a", latam: "#8a2c7a", indonesia: "#b3261e" };
 const LOCAL = { kerala: "കേരളം" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// How a top 5's cover looks: "title" (the lead headline alone), "list", "lead", "date" or "number".
+export const COVER_STYLE = "title";
+const LOCALE = { English: "en-GB", Malayalam: "ml-IN", Spanish: "es-MX", Indonesian: "id-ID" };
+const TZ = { global: "UTC", kerala: "Asia/Kolkata", india: "Asia/Kolkata", latam: "America/Mexico_City", indonesia: "Asia/Jakarta" };
+const TO_KNOW = {
+  English: { morning: "stories to know this morning", noon: "stories to know this afternoon", night: "stories to know tonight" },
+  Malayalam: { morning: "ഈ രാവിലെ അറിയേണ്ട വാർത്തകൾ", noon: "ഈ ഉച്ചയ്ക്ക് അറിയേണ്ട വാർത്തകൾ", night: "ഇന്ന് രാത്രി അറിയേണ്ട വാർത്തകൾ" },
+  Spanish: { morning: "noticias para saber esta mañana", noon: "noticias para saber esta tarde", night: "noticias para saber esta noche" },
+  Indonesian: { morning: "berita yang perlu diketahui pagi ini", noon: "berita yang perlu diketahui siang ini", night: "berita yang perlu diketahui malam ini" },
+};
+const dayLine = (d) => { try { return new Intl.DateTimeFormat(LOCALE[d.lang] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d.date + "T12:00:00Z")); } catch { return d.date; } };
+// One size for every headline on a cover list, so the list reads evenly: smaller when the headlines are long.
+const tocSize = (items, ml) => { const total = items.reduce((n, t) => n + String(t).length, 0); return ml ? (total > 260 ? 34 : 38) : (total > 280 ? 38 : 44); };
 const fit = (t, big, small, limit) => (String(t).length > limit ? small : big);
 
 // Each slide is { kind: "cover" | "story" | "list" | "end", ... }.
-export function slidesFor(job) {
+export function slidesFor(job, coverStyle = COVER_STYLE) {
   const d = job.data, L = d.labels;
   const tag = `unhype ${LOCAL[d.region] || d.regionName}`;
   if (job.template === "single") return [
@@ -21,7 +34,7 @@ export function slidesFor(job) {
   ];
   const n = d.stories.length + 2;
   return [
-    { kind: "cover", tag, kicker: d.title, title: d.cover, foot: L.swipe, page: `1 / ${n}` },
+    { kind: "cover", style: coverStyle, tag, kicker: d.title, title: d.cover, items: d.stories.map(s => s.headline), day: dayLine(d), toKnow: TO_KNOW[d.lang]?.[d.kind] || "", foot: L.swipe, page: `1 / ${n}` },
     ...d.stories.map((s, i) => ({ kind: "story", n: i + 1, headline: s.headline, summary: s.summary, sources: s.sources, label: L.sources, page: `${i + 2} / ${n}` })),
     { kind: "end", tag, line: L.more, page: `${n} / ${n}` },
   ];
@@ -29,9 +42,13 @@ export function slidesFor(job) {
 
 function slideHtml(s, color, lang) {
   const ml = lang === "Malayalam";
-  if (s.kind === "cover") return `<div class="s cover"><span class="tag" style="background:${color}">${esc(s.tag)}</span>${s.kicker ? `<p class="kicker">${esc(s.kicker)}</p>` : ""}<h1 style="font-size:${fit(s.title, ml ? 76 : 88, ml ? 62 : 70, ml ? 60 : 70)}px">${esc(s.title)}</h1><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
-  if (s.kind === "story") return `<div class="s calm">${s.n ? `<span class="num" style="background:${color}">${s.n}</span>` : ""}<h2 style="font-size:${fit(s.headline, ml ? 58 : 66, ml ? 48 : 54, ml ? 70 : 80)}px">${esc(s.headline)}</h2><p class="sum" style="font-size:${fit(s.summary, ml ? 40 : 44, ml ? 34 : 38, 170)}px">${esc(s.summary)}</p><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
-  if (s.kind === "list") return `<div class="s calm"><h2 style="font-size:52px">${esc(s.title)}</h2><ol class="list">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span style="font-size:${fit(t, ml ? 34 : 38, ml ? 30 : 32, 70)}px">${esc(t)}</span></li>`).join("")}</ol><div class="foot"><span>${esc(s.end)}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "cover" && s.style === "lead") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="background:${color}">${esc(s.tag)}</span><div class="mid"><p class="kicker">${esc(s.kicker)}</p><h1 style="font-size:${fit(s.items[0], ml ? 72 : 82, ml ? 60 : 68, ml ? 60 : 70)}px">${esc(s.items[0])}</h1><span class="rule" style="background:${color}"></span><ol class="toc small" start="2">${s.items.slice(1).map((t, i) => `<li><span class="n2">${i + 2}</span><span>${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "cover" && s.style === "date") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="background:${color}">${esc(s.tag)}</span><div class="mid"><p class="day">${esc(s.day)}</p><span class="rule" style="background:${color}"></span><p class="kicker big">${esc(s.kicker)}</p></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "cover" && s.style === "number") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="background:${color}">${esc(s.tag)}</span><div class="mid"><div class="bignum"><span class="digit" style="color:${color}">${s.items.length}</span><span class="what">${esc(s.toKnow)}</span></div><p class="dayline">${esc(s.day)}</p></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "cover" && s.style === "list") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="background:${color}">${esc(s.tag)}</span><div class="mid"><p class="kicker">${esc(s.kicker)}</p><ol class="toc" style="font-size:${tocSize(s.items, ml)}px">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span>${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "cover") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="background:${color}">${esc(s.tag)}</span><div class="mid">${s.kicker ? `<p class="kicker">${esc(s.kicker)}</p>` : ""}<h1 style="font-size:${fit(s.title, ml ? 84 : 96, ml ? 68 : 78, ml ? 60 : 70)}px">${esc(s.title)}</h1><span class="rule" style="background:${color}"></span></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "story") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid">${s.n ? `<span class="num" style="background:${color}">${s.n}</span>` : ""}<h2 style="font-size:${fit(s.headline, ml ? 66 : 72, ml ? 54 : 60, ml ? 60 : 55)}px">${esc(s.headline)}</h2><span class="rule" style="background:${color}"></span><p class="sum" style="font-size:${fit(s.summary, ml ? 44 : 50, ml ? 38 : 42, 170)}px">${esc(s.summary)}</p></div><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "list") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid"><h2 style="font-size:56px">${esc(s.title)}</h2><span class="rule" style="background:${color}"></span><ol class="list">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span style="font-size:${fit(t, ml ? 34 : 38, ml ? 30 : 32, 70)}px">${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.end)}</span><span>${esc(s.page)}</span></div></div>`;
   return `<div class="s cover end"><span class="mark"></span><p class="brand">unhype</p><p class="line">${esc(s.line)}</p><span class="tag" style="background:${color}">${esc(s.tag)}</span><div class="foot"><span></span><span>${esc(s.page)}</span></div></div>`;
 }
 const CSS = (w, h) => `*{margin:0;padding:0;box-sizing:border-box}html,body{width:${w}px;height:${h}px;overflow:hidden;background:#f6f4ef}
@@ -47,6 +64,14 @@ h2{font-weight:800;line-height:1.3}
 .num{width:64px;height:64px;border-radius:50%;color:#fff;font-size:32px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
 .num.sm{width:50px;height:50px;font-size:26px}
 .list{list-style:none;display:flex;flex-direction:column;gap:26px}.list li{display:flex;gap:22px;align-items:flex-start;font-weight:600;line-height:1.4}
+.band{position:absolute;left:0;right:0;top:0;height:22px}
+.mid{flex:1;display:flex;flex-direction:column;justify-content:center;gap:34px}
+.rule{display:block;width:140px;height:10px;border-radius:5px;flex:none}
+.toc{list-style:none;display:flex;flex-direction:column;gap:30px}.toc li{display:flex;gap:24px;align-items:flex-start;font-weight:700;line-height:1.35;color:#f6f4ef}.toc .num{margin-top:2px}
+.toc.small{font-size:32px;gap:18px}.toc.small li{font-weight:600;color:#c9cfdb}.n2{flex:none;width:40px;font-weight:800;color:#f2b84b}
+.day{font-size:96px;font-weight:800;line-height:1.15;letter-spacing:-.02em}.kicker.big{font-size:52px}
+.bignum{display:flex;align-items:center;gap:40px}.digit{font-size:380px;font-weight:800;line-height:.9;letter-spacing:-.04em}.what{font-size:58px;font-weight:800;line-height:1.25;max-width:520px}
+.dayline{font-size:36px;color:#c9cfdb}
 .foot{margin-top:auto;display:flex;justify-content:space-between;gap:24px;font-size:26px;color:#7a828e}.cover .foot{color:#c9cfdb}
 .end{align-items:center;justify-content:center;text-align:center}.end .tag{align-self:center}
 .mark{width:120px;height:120px;border-radius:32px;background:#1c2026;display:flex;align-items:center;justify-content:center;border:2px solid #2c3a5c}.mark:after{content:"";width:64px;height:12px;border-radius:6px;background:#c8891c}
@@ -65,8 +90,8 @@ ${clips}
 <script>window.__timelines=window.__timelines||{};const tl=gsap.timeline({paused:true});${anim}window.__timelines["main"]=tl;tl.seek(0);</script>
 </body></html>`;
 }
-export function buildJob(job) {
-  const slides = slidesFor(job);
+export function buildJob(job, coverStyle) {
+  const slides = slidesFor(job, coverStyle);
   return {
     slides,
     slidesHtml: composition(slides, job.data, 1080, 1350, 1, 0),
