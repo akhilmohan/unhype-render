@@ -63,6 +63,13 @@ async function renderOne(job) {
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "png", f), "-q:v", "2", path.join(work, name)]);
     files.push(name);
   });
+  // A tall cover picture for the reel (its first slide, 1 s in), set as the reel's cover on Instagram and Facebook.
+  npx(["snapshot", "--at", "1.0", "--out", path.join(work, "cover")], path.join(work, "reel"));
+  const coverPng = fs.readdirSync(path.join(work, "cover")).filter(f => /-at-1(\.0)?s\.png$/.test(f))[0];
+  if (coverPng) {
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "cover", coverPng), "-q:v", "2", path.join(work, "cover.jpg")]);
+    files.push("cover.jpg");
+  }
   // The reel, with one of our own calm background tracks (music/), picked by the job id so reels take turns.
   npx(["render", "-o", path.join(work, "raw.mp4")], path.join(work, "reel"));
   const secs = parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(work, "raw.mp4")]).toString()) || 30;
