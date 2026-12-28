@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "40 * * * *"
   workflow_dispatch:
+  # Also run when the renderer itself changes, so a fix is tried straight away.
+  push:
+    branches: [main]
+    paths: ["run.mjs", "build.mjs", "package.json", "package-lock.json", ".github/workflows/render.yml"]
 permissions:
   contents: read
   id-token: write
@@ -15,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - name: Fonts and ffmpeg

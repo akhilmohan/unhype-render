@@ -1,6 +1,11 @@
 // The unhype renderer. Pulls render jobs from the engine, draws each one with HyperFrames, uploads the files.
 // Needs ENGINE_URL. On GitHub Actions it signs in with GitHub's own workflow token (no stored secret);
 // on a laptop, set RENDER_KEY instead.
+import { buildJob } from "./build.mjs";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
 const ENGINE = (process.env.ENGINE_URL || "").replace(/\/$/, "");
 const KEY = process.env.RENDER_KEY || "";
 const OIDC_URL = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, OIDC_TOKEN = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
