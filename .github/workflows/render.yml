@@ -7,7 +7,7 @@ on:
   # Also run when the renderer itself changes, so a fix is tried straight away.
   push:
     branches: [main]
-    paths: ["run.mjs", "build.mjs", "package.json", "package-lock.json", ".github/workflows/render.yml"]
+    paths: ["run.mjs", "build.mjs", "music/**", "package.json", "package-lock.json", ".github/workflows/render.yml"]
 permissions:
   contents: read
   id-token: write

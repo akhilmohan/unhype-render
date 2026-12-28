@@ -1,0 +1,11 @@
+# Background music
+
+The reels play one of these tracks quietly under the slides. `run.mjs` picks one by the job id, so reels take turns.
+
+| Track | Length | Made by | Licence |
+|---|---|---|---|
+| morning-paper.m4a | 57 s | `make-music.py` in this folder (C major, 72 bpm) | Original work for unhype. No third-party music or samples. |
+| slow-tide.m4a | 64 s | `make-music.py` (D minor, 64 bpm) | Original work for unhype. No third-party music or samples. |
+| quiet-hour.m4a | 76 s | `make-music.py` (E flat major, 80 bpm) | Original work for unhype. No third-party music or samples. |
+
+Every sound is synthesised from sine waves in `make-music.py`, so nothing here is anyone else's recording and nothing is registered with YouTube Content ID or any other rights database. To add a downloaded track instead, put the `.m4a` here and add a row with its title, artist and a link to its licence page; use only tracks whose licence allows free commercial use on social media without attribution.

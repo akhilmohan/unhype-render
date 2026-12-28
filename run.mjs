@@ -10,6 +10,12 @@ const ENGINE = (process.env.ENGINE_URL || "").replace(/\/$/, "");
 const KEY = process.env.RENDER_KEY || "";
 const OIDC_URL = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, OIDC_TOKEN = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 if (!/^https:\/\//.test(ENGINE) || !(KEY || (OIDC_URL && OIDC_TOKEN))) { console.error("Set ENGINE_URL (https), and RENDER_KEY when not on GitHub Actions."); process.exit(1); }
+const MUSIC_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), "music");
+function pickTrack(id) {
+  const tracks = fs.readdirSync(MUSIC_DIR).filter(f => f.endsWith(".m4a")).sort();
+  let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return path.join(MUSIC_DIR, tracks[h % tracks.length]);
+}
 let cached = null, cachedAt = 0;
 async function bearer() {
   if (KEY) return KEY;
@@ -57,9 +63,14 @@ async function renderOne(job) {
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "png", f), "-q:v", "2", path.join(work, name)]);
     files.push(name);
   });
-  // The reel, with a silent sound track so every app accepts it.
+  // The reel, with one of our own calm background tracks (music/), picked by the job id so reels take turns.
   npx(["render", "-o", path.join(work, "raw.mp4")], path.join(work, "reel"));
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "raw.mp4"), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-movflags", "+faststart", path.join(work, "reel.mp4")]);
+  const secs = parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(work, "raw.mp4")]).toString()) || 30;
+  const track = pickTrack(job.id);
+  const fadeAt = Math.max(0, secs - 2).toFixed(2);
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "raw.mp4"), "-stream_loop", "-1", "-i", track,
+    "-filter_complex", `[1:a]aresample=48000,volume=0.9,afade=t=in:d=1,afade=t=out:st=${fadeAt}:d=2[a]`, "-map", "0:v", "-map", "[a]", "-t", secs.toFixed(2),
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", path.join(work, "reel.mp4")]);
   files.push("reel.mp4");
   for (const name of files) {
     const body = fs.readFileSync(path.join(work, name));
