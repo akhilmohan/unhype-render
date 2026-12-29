@@ -78,6 +78,22 @@ export function reelSlidesFor(job) {
   ];
 }
 
+// What the voice says on each reel slide (empty for the end card). Numbers stay as digits; the voice tools read them.
+const SAY_N = { English: ["One", "Two", "Three", "Four", "Five", "Six"], Malayalam: ["ഒന്ന്", "രണ്ട്", "മൂന്ന്", "നാല്", "അഞ്ച്", "ആറ്"] };
+const dot = t => (/[.?!।]$/.test(String(t).trim()) ? String(t).trim() : String(t).trim() + ".");
+export function narration(slides, d) {
+  const n = SAY_N[d.lang] || SAY_N.English;
+  return slides.map(s => {
+    if (s.kind === "cover") return d.stories && job0(d) ? dot(s.kicker || s.title) : dot(s.title);
+    if (s.kind === "story") return s.n ? `${n[s.n - 1] || s.n}. ${dot(s.headline)} ${dot(s.summary)}` : dot(s.summary);
+    if (s.kind === "list") return s.items.map((t, i) => `${n[i] || i + 1}. ${dot(t)}`).join(" ");
+    if (s.kind === "question") return `${s.text} ${dot(s.hint)}`;
+    return "";
+  });
+}
+// A top 5 or a wrap (a post with several stories): the cover's voice reads only its kicker, since story 1 follows.
+const job0 = d => Array.isArray(d.stories) && d.stories.length > 1;
+
 function slideHtml(s, region, lang) {
   const ml = lang === "Malayalam";
   const color = s.kind === "story" || s.kind === "list" ? region : onDark(region);
@@ -91,7 +107,7 @@ function slideHtml(s, region, lang) {
   if (s.kind === "story") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid">${s.n ? `<span class="num" style="background:${color}">${s.n}</span>` : ""}<h2 style="font-size:${fit(s.headline, ml ? 66 : 72, ml ? 54 : 60, ml ? 60 : 55)}px">${esc(s.headline)}</h2><span class="rule" style="background:${color}"></span>${s.facts ? `<p class="facts" style="color:${color}">${esc(s.facts)}</p>` : ""}<p class="sum${s.facts ? " strong" : ""}" style="font-size:${fit(s.summary, ml ? 44 : 50, ml ? 38 : 42, 170)}px">${esc(s.summary)}</p></div><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
   if (s.kind === "question") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="mid"><span class="qmark" style="color:${color}">?</span><h1 style="font-size:${fit(s.text, ml ? 68 : 80, ml ? 56 : 66, ml ? 60 : 60)}px">${esc(s.text)}</h1><span class="rule" style="background:${color}"></span><p class="dayline">${esc(s.hint)}</p></div><div class="foot"><span></span><span></span></div></div>`;
   if (s.kind === "list") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid"><h2 style="font-size:56px">${esc(s.title)}</h2><span class="rule" style="background:${color}"></span><ol class="list">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span style="font-size:${fit(t, ml ? 34 : 38, ml ? 30 : 32, 70)}px">${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.end)}</span><span>${esc(s.page)}</span></div></div>`;
-  return `<div class="s cover end"><span class="mark"></span><p class="brand">unhype</p><p class="line">${esc(s.line)}</p><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="foot"><span></span><span>${esc(s.page)}</span></div></div>`;
+  return `<div class="s cover end"><span class="mark"></span><p class="brand">unhype</p><p class="line">${esc(s.line)}</p><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="foot"><span>${esc(s.credit || "")}</span><span>${esc(s.page)}</span></div></div>`;
 }
 const CSS = (w, h) => `*{margin:0;padding:0;box-sizing:border-box}html,body{width:${w}px;height:${h}px;overflow:hidden;background:#f6f4ef}
 #root{position:relative;width:${w}px;height:${h}px;font-family:"Noto Sans","Noto Sans Malayalam",sans-serif}
@@ -136,11 +152,15 @@ ${clips}
 <script>window.__timelines=window.__timelines||{};const tl=gsap.timeline({paused:true});${anim}window.__timelines["main"]=tl;tl.seek(0);</script>
 </body></html>`;
 }
-export function buildJob(job, coverStyle) {
+// reelSecs: seconds for each reel slide (from the voice), or none for the default pace. credit: a line for the end card.
+export function buildJob(job, coverStyle, reelSecs = null, credit = "") {
   const slides = slidesFor(job, coverStyle);
+  const reel = reelSlidesFor(job).map(sl => (sl.kind === "end" && credit ? { ...sl, credit } : sl));
   return {
     slides,
+    reelSlides: reel,
     slidesHtml: composition(slides, job.data, 1080, 1350, 1, 0),
-    reelHtml: composition(reelSlidesFor(job), job.data, 1080, 1920, sl => SECS[sl.kind] || 4, 0.4),
+    reelHtml: composition(reel, job.data, 1080, 1920, reelSecs ? (sl => reelSecs[reel.indexOf(sl)]) : (sl => SECS[sl.kind] || 4), 0.4),
   };
 }
+export { SECS };

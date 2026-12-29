@@ -1,0 +1,12 @@
+# The renderer's voice tools (Python 3.11). torch comes from PyTorch's CPU index (see render.yml).
+torch==2.5.1
+torchaudio==2.5.1
+espnet==202511
+espnet-tts-frontend==0.0.4
+indic-unified-parser==1.0.6
+indic-num2words==1.3.2
+pandas==3.1.2
+pyyaml==6.0.5
+scipy==1.17.1
+soundfile==0.14.0
+kokoro-onnx==0.7.0

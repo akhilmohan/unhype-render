@@ -1,7 +1,7 @@
 // The unhype renderer. Pulls render jobs from the engine, draws each one with HyperFrames, uploads the files.
 // Needs ENGINE_URL. On GitHub Actions it signs in with GitHub's own workflow token (no stored secret);
 // on a laptop, set RENDER_KEY instead.
-import { buildJob } from "./build.mjs";
+import { buildJob, narration, reelSlidesFor, SECS } from "./build.mjs";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -43,10 +43,51 @@ function project(dir, html) {
 }
 const npx = (args, cwd) => execFileSync("npx", [...HF, ...args], { cwd, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, HYPERFRAMES_SKIP_SKILLS: "1" } });
 
+// Voices: Kokoro for English, the IIT Madras HQ voices for Malayalam. The engine says which genders are switched on
+// for the region (job.data.voice); one is picked at random per reel. Any failure means a reel with music only.
+const VOICE_DIR = process.env.VOICE_DIR || "";
+const VOICE_LANGS = { English: "", Malayalam: "Voice: IIT Madras TTS (CC BY 4.0)" };
+async function speakReel(job, work) {
+  const d = job.data, v = d.voice || {};
+  const genders = ["male", "female"].filter(g => v[g]);
+  if (!VOICE_DIR || !fs.existsSync(path.join(VOICE_DIR, "READY")) || !genders.length || !(d.lang in VOICE_LANGS)) return null;
+  const gender = genders[Math.floor(Math.random() * genders.length)];
+  try {
+    const slides = reelSlidesFor(job), lines = narration(slides, d);
+    const dir = path.join(work, "voice"); fs.mkdirSync(dir, { recursive: true });
+    const segs = lines.map((text, i) => ({ id: "s" + i, text })).filter(x => x.text);
+    fs.writeFileSync(path.join(dir, "segments.json"), JSON.stringify(segs));
+    const out = execFileSync(path.join(VOICE_DIR, "py", "bin", "python"), [path.resolve("voice/tts.py"), "--lang", d.lang, "--gender", gender,
+      "--segments", path.join(dir, "segments.json"), "--out", dir, "--iitm", path.join(VOICE_DIR, "iitm"), "--kokoro", path.join(VOICE_DIR, "kokoro")],
+      { env: { ...process.env, PYTHONPATH: path.resolve("voice/stubs") }, stdio: ["ignore", "pipe", "inherit"], timeout: 15 * 60e3 }).toString().trim().split("\n").pop();
+    const len = JSON.parse(out);
+    // Each slide: a short pause, its line, then a beat before the next slide. Silent slides keep their usual time.
+    const LEAD = 0.45, TAIL = 0.6;
+    const secs = slides.map((sl, i) => (len["s" + i] ? Math.max(SECS[sl.kind] || 4, LEAD + len["s" + i] + TAIL) : SECS[sl.kind] || 2.5));
+    // One voice track that lines up with the slides.
+    const parts = [], inputs = [];
+    slides.forEach((sl, i) => {
+      if (len["s" + i]) { inputs.push("-i", path.join(dir, `s${i}.wav`)); parts.push({ i, n: inputs.length / 2 - 1 }); }
+    });
+    const starts = secs.map((_, i) => secs.slice(0, i).reduce((a, b) => a + b, 0));
+    const filters = parts.map(p => `[${p.n}:a]aresample=48000,adelay=${Math.round((starts[p.i] + LEAD) * 1000)}:all=1[d${p.n}]`).join(";");
+    const track = path.join(dir, "voice.wav");
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...inputs, "-filter_complex", `${filters};${parts.map(p => `[d${p.n}]`).join("")}amix=inputs=${parts.length}:duration=longest:normalize=0[v]`,
+      "-map", "[v]", "-ac", "1", "-ar", "48000", track]);
+    console.log("voice", job.id, d.lang, gender, secs.reduce((a, b) => a + b, 0).toFixed(1) + "s");
+    return { secs, track, credit: VOICE_LANGS[d.lang] };
+  } catch (e) {
+    console.error("voice failed, music only:", job.id, String(e.message || e).slice(0, 300));
+    return null;
+  }
+}
+
 async function renderOne(job) {
   const work = path.resolve("out", job.id.replace(/[^a-z0-9-]/gi, "_"));
   fs.rmSync(work, { recursive: true, force: true });
-  const { slides, slidesHtml, reelHtml } = buildJob(job);
+  // The voiceover: spoken per reel slide, and each slide stays up as long as its line takes.
+  const voice = await speakReel(job, work);
+  const { slides, slidesHtml, reelHtml } = buildJob(job, undefined, voice?.secs, voice?.credit);
   project(path.join(work, "slides"), slidesHtml);
   project(path.join(work, "reel"), reelHtml);
   // Carousel slides: one PNG per slide, then JPG (Instagram takes JPG only).
@@ -75,8 +116,12 @@ async function renderOne(job) {
   const secs = parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(work, "raw.mp4")]).toString()) || 30;
   const track = pickTrack(job.id);
   const fadeAt = Math.max(0, secs - 2).toFixed(2);
+  // With a voice, the music sits low under it; the voice is brought to a normal loudness.
+  const mix = voice
+    ? ["-i", voice.track, "-filter_complex", `[1:a]aresample=48000,volume=0.16,afade=t=in:d=1,afade=t=out:st=${fadeAt}:d=2[m];[2:a]aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=11[v];[m][v]amix=inputs=2:duration=first:normalize=0[a]`]
+    : ["-filter_complex", `[1:a]aresample=48000,volume=0.9,afade=t=in:d=1,afade=t=out:st=${fadeAt}:d=2[a]`];
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "raw.mp4"), "-stream_loop", "-1", "-i", track,
-    "-filter_complex", `[1:a]aresample=48000,volume=0.9,afade=t=in:d=1,afade=t=out:st=${fadeAt}:d=2[a]`, "-map", "0:v", "-map", "[a]", "-t", secs.toFixed(2),
+    ...mix, "-map", "0:v", "-map", "[a]", "-t", secs.toFixed(2),
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", path.join(work, "reel.mp4")]);
   files.push("reel.mp4");
   for (const name of files) {

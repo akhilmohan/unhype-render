@@ -7,7 +7,7 @@ on:
   # Also run when the renderer itself changes, so a fix is tried straight away.
   push:
     branches: [main]
-    paths: ["run.mjs", "build.mjs", "music/**", "package.json", "package-lock.json", ".github/workflows/render.yml"]
+    paths: ["run.mjs", "build.mjs", "music/**", "voice/**", "package.json", "package-lock.json", ".github/workflows/render.yml"]
 permissions:
   contents: read
   id-token: write
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -25,8 +25,24 @@ jobs:
           node-version: "22"
       - name: Fonts and ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core ffmpeg
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # The voiceover's tools and voices (about 2 GB), cached between runs. If setting them up fails,
+      # reels still render, with music only.
+      - name: Voices (cached)
+        id: voices
+        uses: actions/cache@v4
+        with:
+          path: ~/voice
+          key: voice-v1-${{ runner.os }}-${{ hashFiles('voice/requirements.txt', 'voice/setup.sh') }}
+      - name: Set up voices
+        if: steps.voices.outputs.cache-hit != 'true'
+        continue-on-error: true
+        # A half-finished setup is removed, so it never gets cached.
+        run: (sudo apt-get install -y -qq espeak-ng && bash voice/setup.sh "$HOME/voice") || rm -rf "$HOME/voice"
       - run: npm ci || npm install
       - name: Render
         env:
           ENGINE_URL: https://unhype-engine.mail2akhilmohan.workers.dev
-        run: node run.mjs
+        run: VOICE_DIR="$HOME/voice" node run.mjs
