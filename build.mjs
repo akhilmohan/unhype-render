@@ -139,7 +139,7 @@ h2{font-weight:800;line-height:1.3}
 
 function composition(slides, d, w, h, per, fade) {
   // per: seconds per slide, or a function of the slide that gives its seconds.
-  const color = COLORS[d.region] || "#14213d", secs = slides.map(s => (typeof per === "function" ? per(s) : per));
+  const color = (/^#[0-9a-f]{6}$/i.test(d.color || "") && d.color) || COLORS[d.region] || "#14213d", secs = slides.map(s => (typeof per === "function" ? per(s) : per));
   const starts = secs.map((_, i) => secs.slice(0, i).reduce((a, b) => a + b, 0)), total = secs.reduce((a, b) => a + b, 0);
   const clips = slides.map((s, i) => `<div id="s${i}" class="clip" data-start="${starts[i]}" data-duration="${secs[i]}" data-track-index="0">${slideHtml(s, color, d.lang)}</div>`).join("\n");
   // No fade on the first slide: frame 1 must be the cover, because Instagram and Facebook use it as the thumbnail.
