@@ -3,6 +3,8 @@
 # HQ Malayalam voices and the Kokoro English voices. Usage: bash voice/setup.sh "$HOME/voice"
 set -euo pipefail
 D="$1"
+# The IIT Madras repository is over its Git LFS budget, so git must not fetch LFS files (we download the two we need).
+export GIT_LFS_SKIP_SMUDGE=1
 IITM_COMMIT=fc73f124b358bc5db6e62be0b968c36ede212c35   # smtiitm/Fastspeech2_HS, branch New-Models
 mkdir -p "$D"
 python -m venv "$D/py"
@@ -13,7 +15,7 @@ python -m venv "$D/py"
 # IIT Madras FastSpeech2 HQ (CC BY 4.0): only the Malayalam parts. The two model files are stored with Git LFS,
 # so they come from GitHub's media host and are checked against the hashes in the repository.
 rm -rf "$D/iitm"
-GIT_LFS_SKIP_SMUDGE=1 git clone -q --depth 1 --filter=blob:none --sparse -b New-Models https://github.com/smtiitm/Fastspeech2_HS.git "$D/iitm"
+git clone -q --depth 1 --filter=blob:none --sparse -b New-Models https://github.com/smtiitm/Fastspeech2_HS.git "$D/iitm"
 cd "$D/iitm"
 [ "$(git rev-parse HEAD)" = "$IITM_COMMIT" ] || echo "note: New-Models has moved on from $IITM_COMMIT"
 git sparse-checkout set hifigan malayalam_latest vocoder/male/malayalam_latest vocoder/female/malayalam_latest phone_dict numToText charmap tmp
