@@ -64,7 +64,7 @@ export function punchReel(job) {
     add(3.0, `<div class="mid">${esc(L.right)}</div><div class="sub">${esc(L.commentRH)}</div><div class="lab" style="margin-top:40px">${esc(L.follow)}</div>`, (c, a) => `${enter(c, a)}pop("${c} .mid",${a + 0.1});fade("${c} .sub",${a + 0.6});fade("${c} .lab",${a + 1.2});`);
     end();
   } else if (job.template === "single") {
-    const hk = d.hook || numberHook(d);
+    const hk = d.hook || "";
     if (hk) hook(1.9, `<div class="lab">${esc(tag.toUpperCase())}</div><div class="big ac" style="font-size:${size(hk, "big", ml)}px">${esc(hk)}</div><div class="sub">${esc(d.headline)}</div>`);
     else hook(1.9, `<div class="lab">${esc(tag.toUpperCase())}</div><div class="big" style="font-size:${size(d.headline, "big", ml)}px">${words(d.headline, d.key, "")}</div>`);
     if (hk) add(3.2, `<div class="mid" style="font-size:${size(d.headline, "mid", ml) + 8}px">${words(d.headline, d.key, "a")}</div>`, (c, a) => `${enter(c, a)}pop("${c} .a",${a + 0.1});`);
