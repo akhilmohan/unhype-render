@@ -2,6 +2,7 @@
 // Needs ENGINE_URL. On GitHub Actions it signs in with GitHub's own workflow token (no stored secret);
 // on a laptop, set RENDER_KEY instead.
 import { buildJob, narration, reelSlidesFor, SECS } from "./build.mjs";
+import { punchReel } from "./punch.mjs";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,10 +12,10 @@ const KEY = process.env.RENDER_KEY || "";
 const OIDC_URL = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, OIDC_TOKEN = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 if (!/^https:\/\//.test(ENGINE) || !(KEY || (OIDC_URL && OIDC_TOKEN))) { console.error("Set ENGINE_URL (https), and RENDER_KEY when not on GitHub Actions."); process.exit(1); }
 const MUSIC_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), "music");
-function pickTrack(id) {
-  const tracks = fs.readdirSync(MUSIC_DIR).filter(f => f.endsWith(".m4a")).sort();
+function pickTrack(id, sub = "") {
+  const dir = path.join(MUSIC_DIR, sub), tracks = fs.readdirSync(dir).filter(f => f.endsWith(".m4a")).sort();
   let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return path.join(MUSIC_DIR, tracks[h % tracks.length]);
+  return path.join(dir, tracks[h % tracks.length]);
 }
 let cached = null, cachedAt = 0;
 async function bearer() {
@@ -86,8 +87,11 @@ async function renderOne(job) {
   const work = path.resolve("out", job.id.replace(/[^a-z0-9-]/gi, "_"));
   fs.rmSync(work, { recursive: true, force: true });
   // The voiceover: spoken per reel slide, and each slide stays up as long as its line takes.
-  const voice = await speakReel(job, work);
-  const { slides, slidesHtml, reelHtml } = buildJob(job, undefined, voice?.secs, voice?.credit);
+  // The punch look has no voice: bold moving text over an upbeat bed (punch.mjs). Carousel slides stay as they are.
+  const punch = job.data?.look === "punch";
+  const voice = punch ? null : await speakReel(job, work);
+  const built = buildJob(job, undefined, voice?.secs, voice?.credit), { slides, slidesHtml } = built;
+  const reelHtml = punch ? punchReel(job).html : built.reelHtml;
   project(path.join(work, "slides"), slidesHtml);
   project(path.join(work, "reel"), reelHtml);
   // Carousel slides: one PNG per slide, then JPG (Instagram takes JPG only).
@@ -114,12 +118,12 @@ async function renderOne(job) {
   // The reel, with one of our own calm background tracks (music/), picked by the job id so reels take turns.
   npx(["render", "-o", path.join(work, "raw.mp4")], path.join(work, "reel"));
   const secs = parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(work, "raw.mp4")]).toString()) || 30;
-  const track = pickTrack(job.id);
+  const track = punch ? pickTrack(job.id, "upbeat") : pickTrack(job.id);
   const fadeAt = Math.max(0, secs - 2).toFixed(2);
   // With a voice, the music sits low under it; the voice is brought to a normal loudness.
   const mix = voice
     ? ["-i", voice.track, "-filter_complex", `[1:a]aresample=48000,volume=0.16,afade=t=in:d=1,afade=t=out:st=${fadeAt}:d=2[m];[2:a]aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=11[v];[m][v]amix=inputs=2:duration=first:normalize=0[a]`]
-    : ["-filter_complex", `[1:a]aresample=48000,volume=0.9,afade=t=in:d=1,afade=t=out:st=${fadeAt}:d=2[a]`];
+    : ["-filter_complex", `[1:a]aresample=48000,volume=${punch ? 0.85 : 0.9},afade=t=in:d=${punch ? 0.05 : 1},afade=t=out:st=${fadeAt}:d=2[a]`];
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "raw.mp4"), "-stream_loop", "-1", "-i", track,
     ...mix, "-map", "0:v", "-map", "[a]", "-t", secs.toFixed(2),
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", path.join(work, "reel.mp4")]);
