@@ -1,4 +1,4 @@
-# Temporary: makes Malayalam Tiny Voca samples of the Kerala script for comparison. Not used by renders.
+# Temporary: copies one finished reel onto this branch so it can be shared. Not used by renders.
 name: voice-test-tinyvoca
 on:
   push:
@@ -6,36 +6,15 @@ on:
 permissions:
   contents: write
 jobs:
-  sample:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
       - run: |
-          git clone --depth 1 https://github.com/AslamSDM/malayalam-tiny-voca tv
-          cd tv && git rev-parse HEAD
-          python -m venv .venv
-          .venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          .venv/bin/pip install -q -e .
-      - run: |
-          cd tv
-          nproc
-          for v in Jahnavi man; do
-            s=$(date +%s.%N)
-            .venv/bin/malayalam-speak --text-file ../voice/kerala-script-test.txt --voice $v --output ../$v.wav
-            e=$(date +%s.%N)
-            echo "TIMING $v $(python3 -c "print(round($e-$s,2))") s for $(ffprobe -v error -show_entries format=duration -of csv=p=0 ../$v.wav) s of speech"
-            # second run: model and words already cached
-            s=$(date +%s.%N); .venv/bin/malayalam-speak --text-file ../voice/kerala-script-test.txt --voice $v --output /tmp/x.wav; e=$(date +%s.%N)
-            echo "TIMING2 $v $(python3 -c "print(round($e-$s,2))") s including start-up"
-          done
-          cd ..
-          for v in Jahnavi man; do ffmpeg -loglevel error -y -i $v.wav -af loudnorm=I=-16:TP=-1.5:LRA=11 -ar 48000 -c:a aac -b:a 128k kerala-tinyvoca-$v.m4a; done
-          ls -la *.m4a
-      - run: |
-          mkdir -p voice/test-out && mv *.m4a voice/test-out/
+          mkdir -p share
+          curl -fsSL --retry 3 -o share/reel.mp4 https://unhype-engine.mail2akhilmohan.workers.dev/media/r/b50f99664eb0b2a332b4487b/reel.mp4
+          curl -fsSL --retry 3 -o share/cover.jpg https://unhype-engine.mail2akhilmohan.workers.dev/media/r/b50f99664eb0b2a332b4487b/cover.jpg
+          ls -la share
           git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
-          git add voice/test-out && git commit -qm "Test samples (Tiny Voca)" && git push -q origin HEAD:voice-test-tinyvoca
+          git add share && git commit -qm "Shared reel" && git push -q origin HEAD:voice-test-tinyvoca
