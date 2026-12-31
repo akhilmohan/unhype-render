@@ -24,7 +24,7 @@ const ASK = { English: "Which story should we follow next?", Malayalam: "ഏത�
 const HINT = { English: "Tell us in the comments", Malayalam: "കമന്റിൽ പറയൂ", Spanish: "Cuéntanos en los comentarios", Indonesian: "Tulis di kolom komentar" };
 // The reel's last card asks viewers to follow, on screen and in the voice.
 const FOLLOW = { English: "Follow for news without the hype", Malayalam: "ഹൈപ്പില്ലാത്ത വാർത്തകൾക്കായി ഫോളോ ചെയ്യൂ", Spanish: "Síguenos para noticias sin exageraciones", Indonesian: "Ikuti untuk berita tanpa sensasi" };
-const SECS = { cover: 3, story: 4, list: 7, question: 3.5, end: 2.5 };
+const SECS = { cover: 3, story: 4, list: 7, question: 3.5, end: 2.5, point: 5, verdict: 4.5 };
 const dayLine = (d) => { try { return new Intl.DateTimeFormat(LOCALE[d.lang] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d.date + "T12:00:00Z")); } catch { return d.date; } };
 // One size for every headline on a cover list, so the list reads evenly: smaller when the headlines are long.
 const tocSize = (items, ml) => { const total = items.reduce((n, t) => n + String(t).length, 0); return ml ? (total > 260 ? 34 : 38) : (total > 280 ? 38 : 44); };
@@ -39,6 +39,12 @@ export function slidesFor(job, coverStyle = COVER_STYLE) {
     { kind: "story", n: null, headline: d.headline, summary: d.summary, sources: d.sources, label: L.sources, page: "2 / 3" },
     { kind: "end", tag, line: L.more, page: "3 / 3" },
   ];
+  if (job.template === "explainer") { const pts = explainerPoints(d), n = pts.length + 3; return [
+    { kind: "cover", tag, kicker: d.kicker, title: d.title, foot: L.swipe, page: `1 / ${n}` },
+    ...pts.map((x, i) => ({ ...x, page: `${i + 2} / ${n}` })),
+    { kind: "verdict", label2: d.labels2?.verdict || "", verdict: d.verdict, key: d.verdictKey, reason: d.reason, sources: d.sources, label: L.sources, page: `${n - 1} / ${n}` },
+    { kind: "end", tag, line: L.more, page: `${n} / ${n}` },
+  ]; }
   if (job.template === "wrap") return [
     { kind: "cover", tag, kicker: d.title, title: d.cover, foot: L.swipe, page: "1 / 2" },
     { kind: "list", title: d.title, items: d.stories.map(s => s.headline), sources: [...new Set(d.stories.flatMap(s => s.sources))], label: L.sources, page: "2 / 2", end: L.more },
@@ -54,6 +60,16 @@ export function slidesFor(job, coverStyle = COVER_STYLE) {
   ];
 }
 
+// A "hype or real?" explainer: the claim, what the study found, what it doesn't show, then the verdict.
+function explainerPoints(d) {
+  const L = d.labels, l2 = d.labels2 || {}, base = { kind: "point", sources: d.sources, label: L.sources, page: "" };
+  return [
+    { ...base, label2: l2.claim || "", text: d.claim },
+    ...(d.found || []).map(t => ({ ...base, label2: l2.found || "", text: t })),
+    ...(d.limits ? [{ ...base, label2: l2.limits || "", text: d.limits }] : []),
+  ];
+}
+
 // The reel's own order: hook (lead headline, also the cover), stories, question, end. No swipe hints or page numbers in a video.
 export function reelSlidesFor(job) {
   const d = job.data, L = d.labels;
@@ -65,6 +81,12 @@ export function reelSlidesFor(job) {
     { kind: "story", n: null, headline: d.headline, summary: d.summary, sources: d.sources, label: L.sources, page: "" },
     // With "why it matters" on for the region, a second card says who the story affects, from the engine's line.
     ...(d.why ? [{ kind: "story", n: null, headline: d.headline, summary: d.why, facts: d.whyLabel || "", sources: d.sources, label: L.sources, page: "" }] : []),
+    question, end,
+  ];
+  if (job.template === "explainer") return [
+    { kind: "cover", tag, kicker: d.kicker, title: d.title, foot: "", page: "" },
+    ...explainerPoints(d),
+    { kind: "verdict", label2: d.labels2?.verdict || "", verdict: d.verdict, key: d.verdictKey, reason: d.reason, sources: d.sources, label: L.sources, page: "" },
     question, end,
   ];
   if (job.template === "wrap") return [
@@ -88,7 +110,9 @@ const dot = t => (/[.?!।]$/.test(String(t).trim()) ? String(t).trim() : String
 export function narration(slides, d) {
   const n = SAY_N[d.lang] || SAY_N.English;
   return slides.map(s => {
-    if (s.kind === "cover") return d.stories && job0(d) ? dot(s.kicker || s.title) : dot(s.title);
+    if (s.kind === "cover") return d.kind === "explainer" ? `${dot(s.kicker)} ${dot(s.title)}` : d.stories && job0(d) ? dot(s.kicker || s.title) : dot(s.title);
+    if (s.kind === "point") return dot(s.text);
+    if (s.kind === "verdict") return `${dot(s.label2 ? s.label2 + ": " + s.verdict : s.verdict)} ${dot(s.reason)}`;
     if (s.kind === "story") return s.n ? `${n[s.n - 1] || s.n}. ${dot(s.headline)} ${dot(s.summary)}` : dot(s.summary);
     if (s.kind === "list") return s.items.map((t, i) => `${n[i] || i + 1}. ${dot(t)}`).join(" ");
     if (s.kind === "question") return `${s.text} ${dot(s.hint)}`;
@@ -101,7 +125,7 @@ const job0 = d => Array.isArray(d.stories) && d.stories.length > 1;
 
 function slideHtml(s, region, lang) {
   const ml = lang === "Malayalam";
-  const color = s.kind === "story" || s.kind === "list" ? region : onDark(region);
+  const color = s.kind === "story" || s.kind === "list" || s.kind === "point" || s.kind === "verdict" ? region : onDark(region);
   // White on amber is hard to read, so an amber tag gets navy text.
   const tagCss = color === region ? `background:${color}` : `background:${color};color:${COVER_BG}`;
   if (s.kind === "cover" && s.style === "lead") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="mid"><p class="kicker">${esc(s.kicker)}</p><h1 style="font-size:${fit(s.items[0], ml ? 72 : 82, ml ? 60 : 68, ml ? 60 : 70)}px">${esc(s.items[0])}</h1><span class="rule" style="background:${color}"></span><ol class="toc small" start="2">${s.items.slice(1).map((t, i) => `<li><span class="n2">${i + 2}</span><span>${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
@@ -110,6 +134,8 @@ function slideHtml(s, region, lang) {
   if (s.kind === "cover" && s.style === "list") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="mid"><p class="kicker">${esc(s.kicker)}</p><ol class="toc" style="font-size:${tocSize(s.items, ml)}px">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span>${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
   if (s.kind === "cover") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="mid">${s.kicker ? `<p class="kicker">${esc(s.kicker)}</p>` : ""}<h1 style="font-size:${fit(s.title, ml ? 64 : 96, ml ? 56 : 78, ml ? 30 : 70)}px">${esc(s.title)}</h1><span class="rule" style="background:${color}"></span></div><div class="foot"><span>${esc(s.foot)}</span><span>${esc(s.page)}</span></div></div>`;
   if (s.kind === "story") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid">${s.n ? `<span class="num" style="background:${color}">${s.n}</span>` : ""}<h2 style="font-size:${fit(s.headline, ml ? 66 : 72, ml ? 54 : 60, ml ? 60 : 55)}px">${esc(s.headline)}</h2><span class="rule" style="background:${color}"></span>${s.facts ? `<p class="facts" style="color:${color}">${esc(s.facts)}</p>` : ""}<p class="sum${s.facts ? " strong" : ""}" style="font-size:${fit(s.summary, ml ? 44 : 50, ml ? 38 : 42, 170)}px">${esc(s.summary)}</p></div><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "point") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid"><p class="facts" style="color:${color}">${esc(s.label2)}</p><span class="rule" style="background:${color}"></span><h2 style="font-size:${fit(s.text, ml ? 58 : 66, ml ? 48 : 56, ml ? 90 : 110)}px">${esc(s.text)}</h2></div><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
+  if (s.kind === "verdict") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid"><p class="facts" style="color:${color}">${esc(s.label2)}</p><span class="verdict v-${String(s.key || "").replace(/\W+/g, "-")}">${esc(s.verdict)}</span><p class="sum strong" style="font-size:${ml ? 42 : 48}px">${esc(s.reason)}</p></div><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
   if (s.kind === "question") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="mid"><span class="qmark" style="color:${color}">?</span><h1 style="font-size:${fit(s.text, ml ? 68 : 80, ml ? 56 : 66, ml ? 60 : 60)}px">${esc(s.text)}</h1><span class="rule" style="background:${color}"></span><p class="dayline">${esc(s.hint)}</p></div><div class="foot"><span></span><span></span></div></div>`;
   if (s.kind === "list") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid"><h2 style="font-size:56px">${esc(s.title)}</h2><span class="rule" style="background:${color}"></span><ol class="list">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span style="font-size:${fit(t, ml ? 34 : 38, ml ? 30 : 32, 70)}px">${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.end)}</span><span>${esc(s.page)}</span></div></div>`;
   return `<div class="s cover end"><span class="mark"></span><p class="brand">unhype</p>${s.follow ? `<p class="follow"${ml ? ' style="font-size:44px"' : ""}>${esc(s.follow)}</p>` : ""}<p class="line">${esc(s.line)}</p><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="foot"><span>${esc(s.credit || "")}</span><span>${esc(s.page)}</span></div></div>`;
@@ -139,7 +165,7 @@ h2{font-weight:800;line-height:1.3}
 .foot{margin-top:auto;display:flex;justify-content:space-between;gap:24px;font-size:26px;color:#7a828e}.cover .foot{color:#c9cfdb}
 .end{align-items:center;justify-content:center;text-align:center}.end .tag{align-self:center}
 .mark{width:120px;height:120px;border-radius:32px;background:#1c2026;display:flex;align-items:center;justify-content:center;border:2px solid #2c3a5c}.mark:after{content:"";width:64px;height:12px;border-radius:6px;background:#c8891c}
-.brand{font-size:84px;font-weight:800;letter-spacing:-.02em}.line{font-size:40px;color:#c9cfdb}.follow{font-size:52px;font-weight:700;line-height:1.25;margin:36px 0 20px;max-width:880px}
+.brand{font-size:84px;font-weight:800;letter-spacing:-.02em}.line{font-size:40px;color:#c9cfdb}.verdict{display:inline-block;align-self:flex-start;font-size:88px;font-weight:800;line-height:1.1;padding:18px 40px;border-radius:28px;color:#fff;background:#4a515c;margin:18px 0 36px}.v-real{background:#1f7a4d}.v-partly-real{background:#9a5b00}.v-hype{background:#b3261e}.follow{font-size:52px;font-weight:700;line-height:1.25;margin:36px 0 20px;max-width:880px}
 .end .foot{position:absolute;left:84px;right:84px;bottom:${h > 1500 ? 260 : 90}px}`;
 
 function composition(slides, d, w, h, per, fade) {
