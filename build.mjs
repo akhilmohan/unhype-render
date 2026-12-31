@@ -63,6 +63,8 @@ export function reelSlidesFor(job) {
   if (job.template === "single") return [
     { kind: "cover", tag, title: d.headline, foot: "", page: "" },
     { kind: "story", n: null, headline: d.headline, summary: d.summary, sources: d.sources, label: L.sources, page: "" },
+    // With "why it matters" on for the region, a second card says who the story affects, from the engine's line.
+    ...(d.why ? [{ kind: "story", n: null, headline: d.headline, summary: d.why, facts: d.whyLabel || "", sources: d.sources, label: L.sources, page: "" }] : []),
     question, end,
   ];
   if (job.template === "wrap") return [
@@ -75,7 +77,7 @@ export function reelSlidesFor(job) {
     // "5 stories to know ..." reads well in English, Spanish and Indonesian; Malayalam puts the number later, so it uses the title.
     { kind: "cover", tag, kicker: toKnow && d.lang !== "Malayalam" ? `${d.stories.length} ${toKnow}` : d.title, title: d.stories[0].headline, foot: "", page: "" },
     // On a reel, a story shows its one-line facts (the engine's "means" line) instead of the longer summary, so it reads in 4 s.
-    ...d.stories.map((s, i) => ({ kind: "story", n: i + 1, headline: s.headline, summary: s.means || s.summary, facts: s.means ? FACTS[d.lang] || FACTS.English : "", sources: s.sources, label: L.sources, page: "" })),
+    ...d.stories.map((s, i) => ({ kind: "story", n: i + 1, headline: s.headline, summary: s.means || s.summary, facts: s.means ? d.whyLabel || FACTS[d.lang] || FACTS.English : "", sources: s.sources, label: L.sources, page: "" })),
     question, end,
   ];
 }
