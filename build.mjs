@@ -22,6 +22,8 @@ const TO_KNOW = {
 const FACTS = { English: "The facts", Malayalam: "വസ്തുതകൾ", Spanish: "Los hechos", Indonesian: "Faktanya" };
 const ASK = { English: "Which story should we follow next?", Malayalam: "ഏത് വാർത്തയാണ് ഞങ്ങൾ തുടർന്ന് അറിയിക്കേണ്ടത്?", Spanish: "¿Qué noticia quieres que sigamos?", Indonesian: "Berita mana yang perlu kami ikuti?" };
 const HINT = { English: "Tell us in the comments", Malayalam: "കമന്റിൽ പറയൂ", Spanish: "Cuéntanos en los comentarios", Indonesian: "Tulis di kolom komentar" };
+// The reel's last card asks viewers to follow, on screen and in the voice.
+const FOLLOW = { English: "Follow for news without the hype", Malayalam: "ഹൈപ്പില്ലാത്ത വാർത്തകൾക്കായി ഫോളോ ചെയ്യൂ", Spanish: "Síguenos para noticias sin exageraciones", Indonesian: "Ikuti untuk berita tanpa sensasi" };
 const SECS = { cover: 3, story: 4, list: 7, question: 3.5, end: 2.5 };
 const dayLine = (d) => { try { return new Intl.DateTimeFormat(LOCALE[d.lang] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d.date + "T12:00:00Z")); } catch { return d.date; } };
 // One size for every headline on a cover list, so the list reads evenly: smaller when the headlines are long.
@@ -57,7 +59,7 @@ export function reelSlidesFor(job) {
   const d = job.data, L = d.labels;
   const tag = `unhype ${LOCAL[d.region] || d.regionName}`;
   const question = { kind: "question", tag, text: d.question || ASK[d.lang] || ASK.English, hint: HINT[d.lang] || HINT.English, foot: "", page: "" };
-  const end = { kind: "end", tag, line: L.more, page: "" };
+  const end = { kind: "end", tag, line: L.more, follow: FOLLOW[d.lang] || FOLLOW.English, page: "" };
   if (job.template === "single") return [
     { kind: "cover", tag, title: d.headline, foot: "", page: "" },
     { kind: "story", n: null, headline: d.headline, summary: d.summary, sources: d.sources, label: L.sources, page: "" },
@@ -88,6 +90,7 @@ export function narration(slides, d) {
     if (s.kind === "story") return s.n ? `${n[s.n - 1] || s.n}. ${dot(s.headline)} ${dot(s.summary)}` : dot(s.summary);
     if (s.kind === "list") return s.items.map((t, i) => `${n[i] || i + 1}. ${dot(t)}`).join(" ");
     if (s.kind === "question") return `${s.text} ${dot(s.hint)}`;
+    if (s.kind === "end" && s.follow) return dot(s.follow);
     return "";
   });
 }
@@ -107,7 +110,7 @@ function slideHtml(s, region, lang) {
   if (s.kind === "story") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid">${s.n ? `<span class="num" style="background:${color}">${s.n}</span>` : ""}<h2 style="font-size:${fit(s.headline, ml ? 66 : 72, ml ? 54 : 60, ml ? 60 : 55)}px">${esc(s.headline)}</h2><span class="rule" style="background:${color}"></span>${s.facts ? `<p class="facts" style="color:${color}">${esc(s.facts)}</p>` : ""}<p class="sum${s.facts ? " strong" : ""}" style="font-size:${fit(s.summary, ml ? 44 : 50, ml ? 38 : 42, 170)}px">${esc(s.summary)}</p></div><div class="foot"><span>${esc(s.label)}: ${esc(s.sources.join(", "))}</span><span>${esc(s.page)}</span></div></div>`;
   if (s.kind === "question") return `<div class="s cover"><div class="band" style="background:${color}"></div><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="mid"><span class="qmark" style="color:${color}">?</span><h1 style="font-size:${fit(s.text, ml ? 68 : 80, ml ? 56 : 66, ml ? 60 : 60)}px">${esc(s.text)}</h1><span class="rule" style="background:${color}"></span><p class="dayline">${esc(s.hint)}</p></div><div class="foot"><span></span><span></span></div></div>`;
   if (s.kind === "list") return `<div class="s calm"><div class="band" style="background:${color}"></div><div class="mid"><h2 style="font-size:56px">${esc(s.title)}</h2><span class="rule" style="background:${color}"></span><ol class="list">${s.items.map((t, i) => `<li><span class="num sm" style="background:${color}">${i + 1}</span><span style="font-size:${fit(t, ml ? 34 : 38, ml ? 30 : 32, 70)}px">${esc(t)}</span></li>`).join("")}</ol></div><div class="foot"><span>${esc(s.end)}</span><span>${esc(s.page)}</span></div></div>`;
-  return `<div class="s cover end"><span class="mark"></span><p class="brand">unhype</p><p class="line">${esc(s.line)}</p><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="foot"><span>${esc(s.credit || "")}</span><span>${esc(s.page)}</span></div></div>`;
+  return `<div class="s cover end"><span class="mark"></span><p class="brand">unhype</p>${s.follow ? `<p class="follow"${ml ? ' style="font-size:44px"' : ""}>${esc(s.follow)}</p>` : ""}<p class="line">${esc(s.line)}</p><span class="tag" style="${tagCss}">${esc(s.tag)}</span><div class="foot"><span>${esc(s.credit || "")}</span><span>${esc(s.page)}</span></div></div>`;
 }
 const CSS = (w, h) => `*{margin:0;padding:0;box-sizing:border-box}html,body{width:${w}px;height:${h}px;overflow:hidden;background:#f6f4ef}
 #root{position:relative;width:${w}px;height:${h}px;font-family:"Noto Sans","Noto Sans Malayalam",sans-serif}
@@ -134,7 +137,7 @@ h2{font-weight:800;line-height:1.3}
 .foot{margin-top:auto;display:flex;justify-content:space-between;gap:24px;font-size:26px;color:#7a828e}.cover .foot{color:#c9cfdb}
 .end{align-items:center;justify-content:center;text-align:center}.end .tag{align-self:center}
 .mark{width:120px;height:120px;border-radius:32px;background:#1c2026;display:flex;align-items:center;justify-content:center;border:2px solid #2c3a5c}.mark:after{content:"";width:64px;height:12px;border-radius:6px;background:#c8891c}
-.brand{font-size:84px;font-weight:800;letter-spacing:-.02em}.line{font-size:40px;color:#c9cfdb}
+.brand{font-size:84px;font-weight:800;letter-spacing:-.02em}.line{font-size:40px;color:#c9cfdb}.follow{font-size:52px;font-weight:700;line-height:1.25;margin:36px 0 20px;max-width:880px}
 .end .foot{position:absolute;left:84px;right:84px;bottom:${h > 1500 ? 260 : 90}px}`;
 
 function composition(slides, d, w, h, per, fade) {
