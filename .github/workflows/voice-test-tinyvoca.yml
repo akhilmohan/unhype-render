@@ -1,0 +1,37 @@
+# Temporary: makes Malayalam Tiny Voca samples of the Kerala script for comparison. Not used by renders.
+name: voice-test-tinyvoca
+on:
+  push:
+    branches: [voice-test-tinyvoca]
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
+      - run: |
+          git clone --depth 1 https://github.com/AslamSDM/malayalam-tiny-voca tv
+          cd tv && git rev-parse HEAD
+          python -m venv .venv
+          .venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/pip install -q -e .
+      - run: |
+          cd tv
+          nproc
+          for v in Jahnavi man; do
+            s=$(date +%s.%N)
+            .venv/bin/malayalam-speak --text-file ../voice/kerala-script-test.txt --voice $v --output ../$v.wav
+            e=$(date +%s.%N)
+            echo "TIMING $v $(python3 -c "print(round($e-$s,2))") s for $(ffprobe -v error -show_entries format=duration -of csv=p=0 ../$v.wav) s of speech"
+            # second run: model and words already cached
+            s=$(date +%s.%N); .venv/bin/malayalam-speak --text-file ../voice/kerala-script-test.txt --voice $v --output /tmp/x.wav; e=$(date +%s.%N)
+            echo "TIMING2 $v $(python3 -c "print(round($e-$s,2))") s including start-up"
+          done
+          cd ..
+          for v in Jahnavi man; do ffmpeg -loglevel error -y -i $v.wav -af loudnorm=I=-16:TP=-1.5:LRA=11 -ar 48000 -c:a aac -b:a 128k kerala-tinyvoca-$v.m4a; done
+          ls -la *.m4a
+      - uses: actions/upload-artifact@v4
+        with: { name: tinyvoca-samples, path: "*.m4a", retention-days: 3 }
