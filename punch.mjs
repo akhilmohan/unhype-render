@@ -34,15 +34,15 @@ export function punchReel(job) {
   const srcs = [...new Set(d.sources || (d.stories || []).flatMap(s => s.sources || []))].slice(0, 3);
   const scenes = [], A = [];
   let t = 0;
-  const add = (dur, html, anim) => { const i = scenes.length; scenes.push({ at: +t.toFixed(2), dur, html }); A.push(anim(`#c${i}`, t, i)); t += dur; };
+  const add = (dur, html, anim, say = "") => { const i = scenes.length; dur = +(d.durs?.[i] || dur); scenes.push({ at: +t.toFixed(2), dur, html, say }); A.push(anim(`#c${i}`, t, i)); t += dur; };
   const enter = (id, at) => `enter("${id} .sc",${at});`;
   const question = () => {
     const q = d.question || (ml ? "ഈ വാർത്ത നിങ്ങളെ ബാധിക്കുമോ?" : "What do you think?");
     const pills = yesNo(q, lang);
-    add(3.2, `<div class="mid" style="font-size:${size(q, "mid", ml)}px">${words(q, "", "q")}</div>${pills ? `<div><span class="pill yes">${L.yes}</span><span class="pill no">${L.no}</span></div>` : ""}<div class="sub">${esc(L.comment)}</div>`,
+    add(d.qDur || 3.2, `<div class="mid" style="font-size:${size(q, "mid", ml)}px">${words(q, "", "q")}</div>${pills ? `<div><span class="pill yes">${L.yes}</span><span class="pill no">${L.no}</span></div>` : ""}<div class="sub">${esc(d.comment || L.comment)}</div>`,
       (c, a) => `${enter(c, a)}pop("${c} .q",${a + 0.1},0.06);${pills ? `tl.fromTo("${c} .pill",{scale:0},{scale:1,duration:.35,stagger:.15,ease:"back.out(3)"},${a + 0.8});tl.to("${c} .pill",{y:-16,duration:.25,yoyo:true,repeat:3,stagger:.12},${a + 1.4});` : ""}fade("${c} .sub",${a + 1.1});`);
   };
-  const end = () => add(2.4, `<div class="big" style="font-size:150px">unhype</div><div class="mid" style="font-size:${ml ? 52 : 64}px">${esc(d.follow || L.follow)}</div><div class="sub">${esc(String(d.labels?.more || "").replace(/^.*?(unhype\.app\S*).*$/, "$1"))}</div>`,
+  const end = () => add(d.endDur || 2.4, `<div class="big" style="font-size:150px">unhype</div><div class="mid" style="font-size:${ml ? 52 : 64}px">${esc(d.follow || L.follow)}</div><div class="sub">${esc(String(d.labels?.more || "").replace(/^.*?(unhype\.app\S*).*$/, "$1"))}</div>`,
     (c, a) => `${enter(c, a)}slam("${c} .big",${a + 0.05});fade("${c} .mid",${a + 0.5});fade("${c} .sub",${a + 0.8});`);
   // The first scene is fully on screen at 0 s (it is the thumbnail); it only pulses.
   const hook = (dur, html) => add(dur, html, (c, a) => `tl.fromTo("${c} .sc",{scale:1.07},{scale:1,duration:.5,ease:"power3.out"},0);shake("${c} .sc",0.45);`);
@@ -50,20 +50,20 @@ export function punchReel(job) {
   if (Array.isArray(d.scenes) && d.scenes.length) {
     // A data or story explainer: a list of scenes the engine writes (hook, text, bars, counter, year, verdict).
     d.scenes.forEach((x, i) => {
-      if (i === 0 || x.t === "hook") return hook(2.4, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="big ac" style="font-size:${size(x.big, "big", ml)}px">${esc(x.big)}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`);
+      if (i === 0 || x.t === "hook") return hook(x.dur || 2.4, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="big ac" style="font-size:${size(x.big, "big", ml)}px">${esc(x.big)}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`);
       if (x.t === "bars") {
         const items = (x.items || []).slice(0, 10), max = Math.max(...items.map(b => +b.value || 0), 1);
-        return add(Math.max(5, 2 + items.length * 0.45), `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="bars">${items.map(b => `<div class="bl"><span class="bn">${esc(b.label)}</span><span class="bt"><span class="bb" style="width:${Math.max(3, 100 * (+b.value || 0) / max).toFixed(1)}%"></span></span><span class="bv">${esc(b.show ?? b.value)}</span></div>`).join("")}</div>${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}`,
+        return add(x.dur || Math.max(5, 2 + items.length * 0.45), `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="bars">${items.map(b => `<div class="bl"><span class="bn">${esc(b.label)}</span><span class="bt"><span class="bb" style="width:${Math.max(3, 100 * (+b.value || 0) / max).toFixed(1)}%"></span></span><span class="bv">${esc(b.show ?? b.value)}</span></div>`).join("")}</div>${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}`,
           (c, a) => `${enter(c, a)}tl.fromTo("${c} .bl",{opacity:0,x:-30},{opacity:1,x:0,duration:.25,stagger:.35},${a + 0.2});tl.fromTo("${c} .bb",{scaleX:0},{scaleX:1,duration:.5,stagger:.35,ease:"power2.out"},${a + 0.3});${x.note ? `fade("${c} > .sc > .sub",${a + 0.6 + items.length * 0.35});` : ""}`);
       }
       if (x.t === "counter") {
         const v = +x.value || 0, steps = 14;
-        return add(3.2, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="row"><span class="num ac cn">0</span>${x.unit ? `<span class="mid" style="font-size:${ml ? 56 : 76}px">${esc(x.unit)}</span>` : ""}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`,
+        return add(x.dur || 3.2, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="row"><span class="num ac cn">0</span>${x.unit ? `<span class="mid" style="font-size:${ml ? 56 : 76}px">${esc(x.unit)}</span>` : ""}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`,
           (c, a) => `${enter(c, a)}${Array.from({ length: steps }, (_, k) => `tl.set("${c} .cn",{textContent:"${Math.round(v * (k + 1) / steps).toLocaleString("en-US")}"},${(a + 0.2 + k * 0.07).toFixed(2)});`).join("")}${x.sub ? `fade("${c} .sub",${a + 1.4});` : ""}`);
       }
-      if (x.t === "year") return add(3.0, `<div class="num ac" style="font-size:190px">${esc(x.year)}</div><div class="mid" style="font-size:${size(x.text, "mid", ml)}px">${words(x.text, x.key, "a")}</div>`,
+      if (x.t === "year") return add(x.dur || 3.0, `<div class="num ac" style="font-size:190px">${esc(x.year)}</div><div class="mid" style="font-size:${size(x.text, "mid", ml)}px">${words(x.text, x.key, "a")}</div>`,
         (c, a) => `${enter(c, a)}slam("${c} .num",${a + 0.05});pop("${c} .a",${a + 0.35},0.04);`);
-      if (x.t === "verdict") return add(3.6, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="stamp v-real" style="font-size:${size(x.text, "big", ml) * 0.6 | 0}px">${esc(x.text)}</div>${x.sub ? `<div class="sub" style="text-align:center">${esc(x.sub)}</div>` : ""}`,
+      if (x.t === "verdict") return add(x.dur || 3.6, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="stamp v-real" style="font-size:${size(x.text, "big", ml) * 0.6 | 0}px">${esc(x.text)}</div>${x.sub ? `<div class="sub" style="text-align:center">${esc(x.sub)}</div>` : ""}`,
         (c, a) => `${enter(c, a)}tl.fromTo("${c} .stamp",{scale:3,opacity:0,rotation:-20},{scale:1,opacity:1,rotation:-6,duration:.28,ease:"power4.in"},${a + 0.3});shake("${c} .sc",${a + 0.58});${x.sub ? `fade("${c} .sub",${a + 1});` : ""}`);
       // text
       add(x.dur || 3.6, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="mid" style="font-size:${size(x.text, "mid", ml)}px">${words(x.text, x.key, "b")}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`,
@@ -71,7 +71,7 @@ export function punchReel(job) {
     });
     question(); end();
   } else if (job.template === "explainer") {
-    hook(1.8, `<div class="big" style="font-size:${ml ? 120 : 170}px">${esc(L.real)}</div><div class="big" style="font-size:${ml ? 90 : 120}px">${ml ? "അതോ" : "OR"}</div><div class="big ac" style="font-size:${ml ? 120 : 170}px">${esc(L.hype)}?</div><div class="sub">${esc(L.guess)}</div>`);
+    hook(1.8, `<div class="big" style="font-size:${ml ? 120 : 170}px">${esc(L.real)}</div><div class="big" style="font-size:${ml ? 90 : 120}px">${ml ? "അതോ" : "OR"}</div><div class="big ac" style="font-size:${ml ? 120 : 170}px">${esc(L.hype)}?</div><div class="sub">${esc(d.openQ || L.guess)}</div>`);
     add(3.0, `<div class="mid" style="font-size:${size(d.title, "mid", ml) + 6}px">${words(d.title, "", "a")}</div>`, (c, a) => `${enter(c, a)}pop("${c} .a",${a + 0.1});`);
     const card = (label, text, dur = 3.6, strike = false) => add(dur, `<div class="lab">${esc(label)}</div><div class="mid" style="font-size:${size(text, "mid", ml)}px">${strike ? `<span class="x">${esc(text)}</span>` : words(text, "", "b")}</div>`,
       (c, a) => `${enter(c, a)}${strike ? `fade("${c} .x",${a + 0.1});tl.fromTo("${c} .x",{"--s":0},{"--s":1,duration:.4,ease:"power2.out"},${a + 1.4});` : `pop("${c} .b",${a + 0.1},0.05);`}`);
@@ -84,7 +84,7 @@ export function punchReel(job) {
     const ang = NEEDLE[d.verdictKey] ?? 0;
     add(4.0, `<svg viewBox="0 0 900 520" width="780" style="align-self:center"><path d="M90 470 A360 360 0 0 1 810 470" fill="none" stroke="#2b3b6b" stroke-width="64"/><path d="M90 470 A360 360 0 0 1 330 130" fill="none" stroke="#d9463b" stroke-width="64"/><path d="M570 130 A360 360 0 0 1 810 470" fill="none" stroke="#1f9d63" stroke-width="64"/><g class="needle" style="transform-origin:450px 470px"><line x1="450" y1="470" x2="450" y2="150" stroke="#fff" stroke-width="18" stroke-linecap="round"/><circle cx="450" cy="470" r="34" fill="#fff"/></g><text x="70" y="515" fill="#ff8a7d" font-size="44" font-weight="900" font-family="Noto Sans, Noto Sans Malayalam">${esc(L.hype)}</text><text x="830" y="515" text-anchor="end" fill="#4fd394" font-size="44" font-weight="900" font-family="Noto Sans, Noto Sans Malayalam">${esc(L.real)}</text></svg><div class="stamp v-${String(d.verdictKey || "").replace(/\W+/g, "-")}" style="font-size:${size(d.verdict, "big", ml) * 0.72 | 0}px">${esc(d.verdict)}</div><div class="sub" style="text-align:center">${esc(d.reason)}</div>`,
       (c, a) => `${enter(c, a)}tl.fromTo("${c} .needle",{rotation:${ang > 0 ? -70 : 70}},{rotation:${ang > 0 ? -20 : 40},duration:.7,ease:"power2.inOut"},${a + 0.2});tl.to("${c} .needle",{rotation:${ang},duration:.9,ease:"elastic.out(1,.4)"},${a + 0.9});tl.fromTo("${c} .stamp",{scale:3,opacity:0,rotation:-20},{scale:1,opacity:1,rotation:-6,duration:.28,ease:"power4.in"},${a + 1.8});shake("${c} .sc",${a + 2.08});fade("${c} .sub",${a + 2.4});`);
-    add(3.0, `<div class="mid">${esc(L.right)}</div><div class="sub">${esc(L.commentRH)}</div><div class="lab" style="margin-top:40px">${esc(d.follow || L.follow)}</div>`, (c, a) => `${enter(c, a)}pop("${c} .mid",${a + 0.1});fade("${c} .sub",${a + 0.6});fade("${c} .lab",${a + 1.2});`);
+    add(3.0, `<div class="mid">${esc(d.closeQ || L.right)}</div><div class="sub">${esc(d.closeQ ? L.comment : L.commentRH)}</div><div class="lab" style="margin-top:40px">${esc(d.follow || L.follow)}</div>`, (c, a) => `${enter(c, a)}pop("${c} .mid",${a + 0.1});fade("${c} .sub",${a + 0.6});fade("${c} .lab",${a + 1.2});`);
     end();
   } else if (job.template === "single") {
     const hk = d.hook || "";
@@ -131,5 +131,29 @@ const shake=(sel,at)=>tl.fromTo(sel,{x:-14},{x:0,duration:.35,ease:"elastic.out(
 ${A.join("\n")}
 ${d.show ? `tl.fromTo("#ring",{attr:{"stroke-dashoffset":0}},{attr:{"stroke-dashoffset":314.2},duration:${total},ease:"none"},0);for(let k=1;k<${Math.round(total)};k++)tl.set("#secs",{textContent:String(${Math.round(total)}-k)},k);` : ""}
 window.__timelines["main"]=tl;tl.seek(0);</script></body></html>`;
-  return { html, total };
+  return { html, total, durs: scenes.map(x => x.dur) };
+}
+
+// The spoken line for each scene of an explainer, in scene order (used when the region's voice is on).
+// Built from the same text that is on screen, so the voice never says anything the card doesn't.
+export function punchNarration(job) {
+  const d = job.data, ml = d.lang === "Malayalam", L = P[ml ? "Malayalam" : "English"];
+  const lines = [];
+  if (Array.isArray(d.scenes) && d.scenes.length) {
+    d.scenes.forEach((x, i) => lines.push(x.say || (
+      i === 0 || x.t === "hook" ? [x.big, x.sub].filter(Boolean).join(" ") :
+      x.t === "bars" ? (x.note || x.lab || "") :
+      x.t === "counter" ? [`${x.value} ${String(x.unit || "").toLowerCase()}.`, x.sub].filter(Boolean).join(" ") :
+      x.t === "year" ? `${x.year}. ${x.text}` :
+      x.t === "verdict" ? [x.text + ".", x.sub].filter(Boolean).join(" ") : x.text || "")));
+    lines.push([d.question, d.comment].filter(Boolean).join(" "), d.follow || L.follow);
+    return lines;
+  }
+  if (job.template !== "explainer") return [];
+  const l2 = d.labels2 || {};
+  lines.push(d.openQ ? `${d.openQ} Real or hype?` : `Real or hype? ${L.guess}.`, d.title, `${l2.claim || "The claim"}: ${d.claim}`);
+  (d.found || []).forEach((f, i) => lines.push(i ? f : `${l2.found || "What the study found"}: ${f}`));
+  if (d.limits) lines.push(`${l2.limits || "What it doesn't show"}: ${d.limits}`);
+  lines.push(L.yourGuess, `${l2.verdict || "Verdict"}: ${d.verdict}. ${d.reason || ""}`.trim(), d.closeQ ? `${d.closeQ} ${L.comment}.` : `${L.right} ${L.commentRH}.`, d.follow || L.follow);
+  return lines;
 }

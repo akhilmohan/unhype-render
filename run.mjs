@@ -2,7 +2,7 @@
 // Needs ENGINE_URL. On GitHub Actions it signs in with GitHub's own workflow token (no stored secret);
 // on a laptop, set RENDER_KEY instead.
 import { buildJob, narration, reelSlidesFor, SECS } from "./build.mjs";
-import { punchReel } from "./punch.mjs";
+import { punchReel, punchNarration } from "./punch.mjs";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -83,15 +83,47 @@ async function speakReel(job, work) {
   }
 }
 
+// Explainers in the punch look are spoken (Kokoro's American voice for English); news reels in that look stay silent.
+// Each card stays up until its line is said, and one voice track is laid over the whole reel.
+async function speakPunch(job, work) {
+  const d = job.data, v = d.voice || {};
+  if (job.template !== "explainer" || !VOICE_DIR || !fs.existsSync(path.join(VOICE_DIR, "READY")) || !(v.female || v.male) || !(d.lang in VOICE_LANGS)) return null;
+  const gender = v.female ? "female" : "male";
+  try {
+    const lines = punchNarration(job), base = punchReel(job).durs;
+    if (lines.length !== base.length) throw new Error(`narration has ${lines.length} lines for ${base.length} cards`);
+    const dir = path.join(work, "voice"); fs.mkdirSync(dir, { recursive: true });
+    const segs = lines.map((text, i) => ({ id: "s" + i, text: String(text || "").trim() })).filter(x => x.text);
+    fs.writeFileSync(path.join(dir, "segments.json"), JSON.stringify(segs));
+    const out = execFileSync(path.join(VOICE_DIR, "py", "bin", "python"), [path.resolve("voice/tts.py"), "--lang", d.lang, "--gender", gender,
+      "--segments", path.join(dir, "segments.json"), "--out", dir, "--iitm", path.join(VOICE_DIR, "iitm"), "--kokoro", path.join(VOICE_DIR, "kokoro")],
+      { env: { ...process.env, PYTHONPATH: path.resolve("voice/stubs") }, stdio: ["ignore", "pipe", "inherit"], timeout: 15 * 60e3 }).toString().trim().split("\n").pop();
+    const len = JSON.parse(out), LEAD = 0.35, TAIL = 0.5;
+    const durs = base.map((b, i) => len["s" + i] ? +Math.max(b, LEAD + len["s" + i] + TAIL).toFixed(2) : b);
+    const starts = durs.map((_, i) => durs.slice(0, i).reduce((a, b) => a + b, 0));
+    const parts = [], inputs = [];
+    durs.forEach((_, i) => { if (len["s" + i]) { inputs.push("-i", path.join(dir, `s${i}.wav`)); parts.push({ i, n: inputs.length / 2 - 1 }); } });
+    const filters = parts.map(p => `[${p.n}:a]aresample=48000,adelay=${Math.round((starts[p.i] + LEAD) * 1000)}:all=1[d${p.n}]`).join(";");
+    const track = path.join(dir, "voice.wav");
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...inputs, "-filter_complex", `${filters};${parts.map(p => `[d${p.n}]`).join("")}amix=inputs=${parts.length}:duration=longest:normalize=0[v]`,
+      "-map", "[v]", "-ac", "1", "-ar", "48000", track]);
+    console.log("voice", job.id, d.lang, gender, durs.reduce((a, b) => a + b, 0).toFixed(1) + "s");
+    return { durs, track, credit: VOICE_LANGS[d.lang] };
+  } catch (e) {
+    console.error("voice failed, music only:", job.id, String(e.message || e).slice(0, 300));
+    return null;
+  }
+}
+
 async function renderOne(job) {
   const work = path.resolve("out", job.id.replace(/[^a-z0-9-]/gi, "_"));
   fs.rmSync(work, { recursive: true, force: true });
   // The voiceover: spoken per reel slide, and each slide stays up as long as its line takes.
   // The punch look has no voice: bold moving text over an upbeat bed (punch.mjs). Carousel slides stay as they are.
   const punch = job.data?.look === "punch";
-  const voice = punch ? null : await speakReel(job, work);
+  const voice = punch ? await speakPunch(job, work) : await speakReel(job, work);
   const built = buildJob(job, undefined, voice?.secs, voice?.credit), { slides, slidesHtml } = built;
-  const reelHtml = punch ? punchReel(job).html : built.reelHtml;
+  const reelHtml = punch ? punchReel(voice?.durs ? { ...job, data: { ...job.data, durs: voice.durs } } : job).html : built.reelHtml;
   project(path.join(work, "slides"), slidesHtml);
   project(path.join(work, "reel"), reelHtml);
   // Carousel slides: one PNG per slide, then JPG (Instagram takes JPG only).
