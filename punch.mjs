@@ -29,6 +29,8 @@ function numberHook(d) {
 }
 
 export function punchReel(job) {
+  // format "long" is the wide 1920 x 1080 video for YouTube; anything else is the tall phone reel.
+  const long = job.data?.format === "long", W = long ? 1920 : 1080, H = long ? 1080 : 1920;
   const d = job.data, lang = d.lang === "Malayalam" ? "Malayalam" : d.lang in P ? d.lang : "English", L = P[lang] || P.English, ml = lang === "Malayalam";
   const AC = (/^#[0-9a-f]{6}$/i.test(d.punchColor || "") && d.punchColor) || ACCENT[d.region] || "#f5b942";
   const tag = `unhype ${LOCAL[d.region] || d.regionName || ""}`.trim();
@@ -37,9 +39,10 @@ export function punchReel(job) {
   let t = 0;
   // A drawing to put above the next scene's text: set art just before add(); add uses it once.
   let art = null;
-  const DR = drawings(AC), drawn = (name, text = "") => { const x = DR[String(name || "").toLowerCase()]; return x ? { ...x, h: String(text).length > 120 ? 150 : String(text).length > 85 ? 190 : String(text).length > 60 ? 240 : 300 } : null; };
+  const DR = drawings(AC), drawn = (name, text = "") => { const x = DR[String(name || "").toLowerCase()]; return x ? { ...x, h: long ? (String(text).length > 140 ? 380 : 480) : String(text).length > 120 ? 150 : String(text).length > 85 ? 190 : String(text).length > 60 ? 240 : 300 } : null; };
   const add = (dur, html, anim, say = "") => { const i = scenes.length, p = art; art = null; dur = +(d.durs?.[i] || dur);
-    if (p) html = `<div class="art"><div class="artin" style="height:${p.h}px">${p.svg}</div></div>` + html;
+    if (p) html = long ? `<div class="art"><div class="artin" style="height:${p.h}px">${p.svg}</div></div><div class="col">${html}</div>` : `<div class="art"><div class="artin" style="height:${p.h}px">${p.svg}</div></div>` + html;
+    else if (long) html = `<div class="col">${html}</div>`;
     scenes.push({ at: +t.toFixed(2), dur, html, say }); A.push(anim(`#c${i}`, t, i) + (p ? p.anim.replaceAll("{c}", `#c${i}`).replaceAll("{a}", String(+t.toFixed(2))) : "")); t += dur; };
   const enter = (id, at) => `enter("${id} .sc",${at});`;
   const question = () => {
@@ -71,6 +74,8 @@ export function punchReel(job) {
         return add(x.dur || 3.2, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="row"><span class="num ac cn">0</span>${x.unit ? `<span class="mid" style="font-size:${ml ? 56 : 76}px">${esc(x.unit)}</span>` : ""}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`,
           (c, a) => `${enter(c, a)}${Array.from({ length: steps }, (_, k) => `tl.set("${c} .cn",{textContent:"${Math.round(v * (k + 1) / steps).toLocaleString("en-US")}"},${(a + 0.2 + k * 0.07).toFixed(2)});`).join("")}${x.sub ? `fade("${c} .sub",${a + 1.4});` : ""}`);
       }
+      if (x.t === "chapter") return add(x.dur || 2.6, `<div class="lab">${esc(x.lab || "")}</div><div class="big" style="font-size:${size(x.text, "big", ml)}px">${words(x.text, "", "ch")}</div>`,
+        (c, a) => `${enter(c, a)}pop("${c} .ch",${a + 0.1},0.06);`);
       if (x.t === "reveal") return add(x.dur || 3.6, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="mid ac" style="font-size:${size(x.text, "mid", ml) + 4}px">${words(x.text, "", "r")}</div>`,
         (c, a) => `${enter(c, a)}pop("${c} .r",${a + 0.15},0.06);`);
       if (x.t === "year") return add(x.dur || 3.0, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="num ac" style="font-size:190px">${esc(x.year)}</div><div class="mid" style="font-size:${size(x.text, "mid", ml)}px">${words(x.text, x.key, "a")}</div>`,
@@ -134,7 +139,9 @@ export function punchReel(job) {
 .cd{font-size:420px;font-weight:900;color:${AC};position:absolute;left:0;right:0;text-align:center;top:1000px}
 .stamp{align-self:center;border:12px solid #ff6b5a;color:#ff6b5a;font-weight:900;padding:20px 40px;border-radius:24px;transform:rotate(-6deg);text-align:center;line-height:1.1}.v-real{border-color:#4fd394;color:#4fd394}.v-partly-real{border-color:${AC};color:${AC}}
 .pill{display:inline-block;font-size:96px;font-weight:900;padding:18px 60px;border-radius:999px;margin-right:30px}.yes{background:#1f9d63}.no{background:#d9463b}
-.x{position:relative;display:inline}.x:after{content:"";position:absolute;left:-10px;right:-10px;top:50%;height:14px;background:#ff6b5a;transform:scaleX(var(--s,0));transform-origin:0 50%}`;
+.x{position:relative;display:inline}.x:after{content:"";position:absolute;left:-10px;right:-10px;top:50%;height:14px;background:#ff6b5a;transform:scaleX(var(--s,0));transform-origin:0 50%}` + (long ? `
+.sc{padding:190px 150px 110px 150px;flex-direction:row;align-items:center;justify-content:center;gap:90px}.col{flex:1;display:flex;flex-direction:column;justify-content:center;gap:30px;max-width:1300px}
+.art{margin:0;flex:0 0 auto;max-width:720px}.head{left:150px;right:150px;top:70px}.cd{top:380px}.bn{width:300px}.bv{width:190px}` : "");
   const clips = scenes.map((s, i) => `<div id="c${i}" class="clip" data-start="${s.at}" data-duration="${s.dur}" data-track-index="0"><div class="sc">${s.html}</div></div>`).join("\n");
   const html = `<!doctype html><html lang="${ml ? "ml" : "en"}"><head><meta charset="UTF-8"><meta name="viewport" content="width=${W}, height=${H}"><script src="./gsap.min.js"></script><style>${CSS}</style></head><body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${total}" data-width="${W}" data-height="${H}"><div class="bar" id="bar"></div>${d.show ? `<div class="timer"><svg viewBox="0 0 120 120" width="150" height="150"><circle cx="60" cy="60" r="50" fill="none" stroke="#2b3b6b" stroke-width="12"/><circle id="ring" cx="60" cy="60" r="50" fill="none" stroke="${AC}" stroke-width="12" stroke-linecap="round" stroke-dasharray="314.2" stroke-dashoffset="0" transform="rotate(-90 60 60)"/></svg><span id="secs">${Math.round(total)}</span></div>` : ""}${clips}<div class="head"><div class="brand">unhype${d.pillar ? `<span class="pil">${esc(d.pillar)}</span>` : ""}</div><div class="tag">${esc(srcs.length ? `${d.labels?.sources || L.sources}: ${srcs.join(", ")}` : "")}</div></div></div>

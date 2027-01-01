@@ -115,6 +115,22 @@ async function speakPunch(job, work) {
   }
 }
 
+// A long video is drawn in parts of about a minute, each cut at a card change, then joined without re-encoding.
+// Each part is its own short render, so a long video never needs one huge render and can be followed part by part.
+function renderInParts(pr, work, size = 60) {
+  const starts = pr.durs.map((_, i) => pr.durs.slice(0, i).reduce((a, b) => a + b, 0)), cuts = [0];
+  for (const s of starts) if (s - cuts[cuts.length - 1] >= size) cuts.push(s);
+  cuts.push(pr.total);
+  const fr = x => (Math.round(x * 30) / 30).toFixed(3), parts = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const out = path.join(work, `part-${String(i).padStart(3, "0")}.mp4`);
+    npx(["render", "--start", fr(cuts[i]), "--end", fr(cuts[i + 1]), "-o", out], path.join(work, "reel"));
+    parts.push(out); console.log("part", i + 1, "of", cuts.length - 1);
+  }
+  fs.writeFileSync(path.join(work, "parts.txt"), parts.map(p => `file '${p}'`).join("\n"));
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", path.join(work, "parts.txt"), "-c", "copy", path.join(work, "raw.mp4")]);
+}
+
 async function renderOne(job) {
   const work = path.resolve("out", job.id.replace(/[^a-z0-9-]/gi, "_"));
   fs.rmSync(work, { recursive: true, force: true });
@@ -123,7 +139,8 @@ async function renderOne(job) {
   const punch = job.data?.look === "punch";
   const voice = punch ? await speakPunch(job, work) : await speakReel(job, work);
   const built = buildJob(job, undefined, voice?.secs, voice?.credit), { slides, slidesHtml } = built;
-  const reelHtml = punch ? punchReel(voice?.durs ? { ...job, data: { ...job.data, durs: voice.durs } } : job).html : built.reelHtml;
+  const pr = punch ? punchReel(voice?.durs ? { ...job, data: { ...job.data, durs: voice.durs } } : job) : null, reelHtml = pr ? pr.html : built.reelHtml;
+  const long = job.data?.format === "long";
   project(path.join(work, "slides"), slidesHtml);
   project(path.join(work, "reel"), reelHtml);
   // Carousel slides: one PNG per slide, then JPG (Instagram takes JPG only).
@@ -148,7 +165,7 @@ async function renderOne(job) {
     files.push("cover.jpg");
   }
   // The reel, with one of our own calm background tracks (music/), picked by the job id so reels take turns.
-  npx(["render", "-o", path.join(work, "raw.mp4")], path.join(work, "reel"));
+  if (long && pr && pr.total > 150) renderInParts(pr, work); else npx(["render", "-o", path.join(work, "raw.mp4")], path.join(work, "reel"));
   const secs = parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(work, "raw.mp4")]).toString()) || 30;
   const track = punch ? pickTrack(job.id, "upbeat") : pickTrack(job.id);
   const fadeAt = Math.max(0, secs - 2).toFixed(2);
@@ -158,7 +175,7 @@ async function renderOne(job) {
     : ["-filter_complex", `[1:a]aresample=48000,volume=${punch ? 0.85 : 0.9},afade=t=in:d=${punch ? 0.05 : 1},afade=t=out:st=${fadeAt}:d=2[a]`];
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", path.join(work, "raw.mp4"), "-stream_loop", "-1", "-i", track,
     ...mix, "-map", "0:v", "-map", "[a]", "-t", secs.toFixed(2),
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", path.join(work, "reel.mp4")]);
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", ...(long ? ["-crf", "23", "-maxrate", "1100k", "-bufsize", "2200k"] : ["-crf", "20"]), "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", path.join(work, "reel.mp4")]);
   files.push("reel.mp4");
   for (const name of files) {
     const body = fs.readFileSync(path.join(work, name));

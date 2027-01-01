@@ -39,6 +39,11 @@ export function slidesFor(job, coverStyle = COVER_STYLE) {
     { kind: "story", n: null, headline: d.headline, summary: d.summary, sources: d.sources, label: L.sources, page: "2 / 3" },
     { kind: "end", tag, line: L.more, page: "3 / 3" },
   ];
+  if (job.template === "explainer" && Array.isArray(d.scenes)) { const pts = explainerPoints(d).slice(0, 8), n = pts.length + 2; return [
+    { kind: "cover", tag, kicker: d.pillar || "", title: d.title, foot: L.swipe, page: `1 / ${n}` },
+    ...pts.map((x, i) => ({ ...x, page: `${i + 2} / ${n}` })),
+    { kind: "end", tag, line: L.more, page: `${n} / ${n}` },
+  ]; }
   if (job.template === "explainer") { const pts = explainerPoints(d), n = pts.length + 3; return [
     { kind: "cover", tag, kicker: d.kicker, title: d.title, foot: L.swipe, page: `1 / ${n}` },
     ...pts.map((x, i) => ({ ...x, page: `${i + 2} / ${n}` })),
@@ -63,6 +68,9 @@ export function slidesFor(job, coverStyle = COVER_STYLE) {
 // A "hype or real?" explainer: the claim, what the study found, what it doesn't show, then the verdict.
 function explainerPoints(d) {
   const L = d.labels, l2 = d.labels2 || {}, base = { kind: "point", sources: d.sources, label: L.sources, page: "" };
+  // A story explainer from a script: one point per card (the hook is the cover), the answer last.
+  if (Array.isArray(d.scenes)) return d.scenes.slice(1).filter(x => x.t !== "chapter").map(x => ({ ...base, label2: x.lab || "",
+    text: x.t === "counter" ? `${Number(x.value).toLocaleString("en-US")} ${x.unit || ""}. ${x.sub || ""}`.trim() : x.t === "bars" ? `${x.note ? x.note + ": " : ""}${(x.items || []).map(b => `${b.label} ${b.show ?? b.value}`).join(", ")}` : x.t === "year" ? `${x.year}: ${x.text}` : x.text || "" }));
   return [
     { ...base, label2: l2.claim || "", text: d.claim },
     ...(d.found || []).map(t => ({ ...base, label2: l2.found || "", text: t })),
