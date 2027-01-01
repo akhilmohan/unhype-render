@@ -1,4 +1,4 @@
-import { drawings } from "./art.mjs";
+import { drawings, composeArt } from "./art.mjs";
 // The "punch" reel look: no narration, a hook that is on screen from the first frame, quick cuts, bold moving text
 // and an upbeat bed. Used when the engine sends data.look === "punch". Carousel slides still come from build.mjs.
 const W = 1080, H = 1920, BG = "#101a33";
@@ -39,7 +39,7 @@ export function punchReel(job) {
   let t = 0;
   // A drawing to put above the next scene's text: set art just before add(); add uses it once.
   let art = null;
-  const DR = drawings(AC), drawn = (name, text = "") => { const x = DR[String(name || "").toLowerCase()]; return x ? { ...x, h: long ? (String(text).length > 140 ? 380 : 480) : String(text).length > 120 ? 150 : String(text).length > 85 ? 190 : String(text).length > 60 ? 240 : 300 } : null; };
+  const DR = drawings(AC), drawn = (name, text = "") => { const sp = String(name || "").toLowerCase().trim(), x = sp ? DR[sp] || composeArt(sp, DR, AC) : null; return x ? { ...x, h: long ? (String(text).length > 140 ? 380 : 480) : String(text).length > 120 ? 180 : String(text).length > 85 ? 240 : String(text).length > 60 ? 270 : 300 } : null; };
   const add = (dur, html, anim, say = "") => { const i = scenes.length, p = art; art = null; dur = +(d.durs?.[i] || dur);
     if (p) html = long ? `<div class="art"><div class="artin" style="height:${p.h}px">${p.svg}</div></div><div class="col">${html}</div>` : `<div class="art"><div class="artin" style="height:${p.h}px">${p.svg}</div></div>` + html;
     else if (long) html = `<div class="col">${html}</div>`;
@@ -165,7 +165,7 @@ export function punchNarration(job) {
   if (Array.isArray(d.scenes) && d.scenes.length) {
     d.scenes.forEach((x, i) => lines.push(x.say || (
       i === 0 || x.t === "hook" ? [x.big, x.sub].filter(Boolean).join(" ") :
-      x.t === "bars" ? (x.note || x.lab || "") :
+      x.t === "bars" ? (() => { const it = x.items || [], pick = it.length > 3 ? [it[0], it[Math.floor(it.length / 2)], it[it.length - 1]] : it; return [x.note, pick.map(b => `${b.label}, ${b.show ?? b.value}`).join(". ")].filter(Boolean).join(". ") + "."; })() :
       x.t === "counter" ? [`${x.value} ${String(x.unit || "").toLowerCase()}.`, x.sub].filter(Boolean).join(" ") :
       x.t === "year" ? `${x.year}. ${x.text}` :
       x.t === "verdict" ? [x.text + ".", x.sub].filter(Boolean).join(" ") : x.text || "")));

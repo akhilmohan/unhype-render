@@ -67,3 +67,32 @@ function drawings0(AC) {
   };
 }
 export const ICONS = ["bike", "lock", "unlock", "stopwatch", "calendar", "megaphone", "flask", "microscope", "mouse", "people", "pill", "heart", "brain", "leaf", "battery", "phone", "rocket", "virus", "food", "dna", "chart", "globe", "bulb", "sun", "drop", "money", "house", "car", "question", "warning", "book", "clock", "pin", "trophy", "fire", "star", "cloud", "tree", "fish", "bird", "plane", "train", "coffee", "eye", "hand", "key", "gift", "mountain", "ship", "map", "cat", "dog"];
+
+// Drawings made for one scene, from a short spec: "bike + unlock" (a small badge on a big drawing),
+// "bike + calendar 2" (two side by side), "bike x10" (ten copies popping in), "calendar 2" (a calendar counting up to day 2).
+const BADGES = new Set(["lock", "unlock", "pin", "question", "warning", "star", "key"]);
+const inner = s => { const vb = (s.match(/viewBox="([^"]+)"/) || [])[1] || "0 0 640 360"; return { vb, body: s.slice(s.indexOf(">") + 1, s.lastIndexOf("</svg>")) }; };
+const nest = (d, x, y, w, h, cls = "") => { const { vb, body } = inner(d.svg); return `<g class="${cls}"><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${vb}" overflow="visible">${body}</svg></g>`; };
+function calNum(n, AC) {
+  const steps = Math.min(n, 12), days = n === 1 ? "DAY" : "DAYS";
+  return { svg: `<svg viewBox="-20 -20 280 310"><rect width="240" height="270" rx="24" fill="#ffffff"/><rect width="240" height="70" rx="24" fill="${AC}"/><rect y="46" width="240" height="24" fill="${AC}"/><text class="cdn" x="120" y="200" text-anchor="middle" font-size="120" font-weight="900" fill="#101a33" font-family="Noto Sans">1</text><text class="cdl" x="120" y="245" text-anchor="middle" font-size="30" font-weight="800" fill="#101a33" font-family="Noto Sans">DAY</text></svg>`,
+    anim: Array.from({ length: steps }, (_, k) => `tl.set("{c} .cdn",{textContent:"${Math.round(1 + (n - 1) * k / Math.max(1, steps - 1))}"},{a}+${(0.4 + k * 1.2 / steps).toFixed(2)});`).join("") + `tl.set("{c} .cdl",{textContent:"${days}"},{a}+1.6);tl.fromTo("{c} .cdn",{scale:1},{scale:1.15,duration:.15,yoyo:true,repeat:1,transformOrigin:"50% 50%"},{a}+1.6);` };
+}
+export function composeArt(spec, DR, AC) {
+  const one = p => { const m = p.match(/^([a-z]+)(?:\s*x\s*(\d{1,2})|\s+(\d{1,4}))?$/); if (!m) return null; const [, n, times, num] = m;
+    if (n === "calendar" && num) return calNum(+num, AC);
+    const d = DR[n]; if (!d) return null;
+    if (times) { const N = Math.max(2, Math.min(12, +times)), cols = N <= 5 ? N : N <= 10 ? Math.ceil(N / 2) : 6, rows = Math.ceil(N / cols), cw = 200, ch = 150;
+      return { svg: `<svg viewBox="0 0 ${cols * cw} ${rows * ch}">${Array.from({ length: N }, (_, i) => nest(d, (i % cols) * cw + 10, Math.floor(i / cols) * ch + 10, cw - 20, ch - 20, "cp")).join("")}</svg>`,
+        anim: `tl.fromTo("{c} .cp",{opacity:0,y:30},{opacity:1,y:0,duration:.25,stagger:.12,ease:"back.out(2)"},{a}+0.3);` + d.anim }; }
+    return { ...d, name: n }; };
+  const ds = String(spec || "").toLowerCase().split("+").map(s => s.trim()).filter(Boolean).slice(0, 3).map(one);
+  if (!ds.length || ds.some(x => !x)) return null;
+  if (ds.length === 1) return ds[0];
+  const anim = ds.map(d => d.anim).join("");
+  if (ds.length === 2 && BADGES.has(ds[1].name)) return { svg: `<svg viewBox="0 0 1000 620">${nest(ds[0], 0, 0, 1000, 560)}${nest(ds[1], 390, 330, 220, 280)}</svg>`, anim };
+  // Side by side, each as wide as its own shape needs at the same height.
+  const ar = ds.map(d => { const v = inner(d.svg).vb.split(/\s+/).map(Number); return Math.max(0.4, Math.min(3, v[2] / v[3] || 1)); }), H = 400, gap = 60;
+  let x = 0; const parts = ds.map((d, i) => { const w = ar[i] * H, out = nest(d, x, 0, w, H); x += w + gap; return out; });
+  return { svg: `<svg viewBox="0 0 ${x - gap} ${H}">${parts.join("")}</svg>`, anim };
+}
