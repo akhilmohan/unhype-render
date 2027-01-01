@@ -42,7 +42,7 @@ export function punchReel(job) {
     add(3.2, `<div class="mid" style="font-size:${size(q, "mid", ml)}px">${words(q, "", "q")}</div>${pills ? `<div><span class="pill yes">${L.yes}</span><span class="pill no">${L.no}</span></div>` : ""}<div class="sub">${esc(L.comment)}</div>`,
       (c, a) => `${enter(c, a)}pop("${c} .q",${a + 0.1},0.06);${pills ? `tl.fromTo("${c} .pill",{scale:0},{scale:1,duration:.35,stagger:.15,ease:"back.out(3)"},${a + 0.8});tl.to("${c} .pill",{y:-16,duration:.25,yoyo:true,repeat:3,stagger:.12},${a + 1.4});` : ""}fade("${c} .sub",${a + 1.1});`);
   };
-  const end = () => add(2.4, `<div class="big" style="font-size:150px">unhype</div><div class="mid" style="font-size:${ml ? 52 : 64}px">${esc(L.follow)}</div><div class="sub">${esc(String(d.labels?.more || "").replace(/^.*?(unhype\.app\S*).*$/, "$1"))}</div>`,
+  const end = () => add(2.4, `<div class="big" style="font-size:150px">unhype</div><div class="mid" style="font-size:${ml ? 52 : 64}px">${esc(d.follow || L.follow)}</div><div class="sub">${esc(String(d.labels?.more || "").replace(/^.*?(unhype\.app\S*).*$/, "$1"))}</div>`,
     (c, a) => `${enter(c, a)}slam("${c} .big",${a + 0.05});fade("${c} .mid",${a + 0.5});fade("${c} .sub",${a + 0.8});`);
   // The first scene is fully on screen at 0 s (it is the thumbnail); it only pulses.
   const hook = (dur, html) => add(dur, html, (c, a) => `tl.fromTo("${c} .sc",{scale:1.07},{scale:1,duration:.5,ease:"power3.out"},0);shake("${c} .sc",0.45);`);
@@ -61,7 +61,7 @@ export function punchReel(job) {
     const ang = NEEDLE[d.verdictKey] ?? 0;
     add(4.0, `<svg viewBox="0 0 900 520" width="780" style="align-self:center"><path d="M90 470 A360 360 0 0 1 810 470" fill="none" stroke="#2b3b6b" stroke-width="64"/><path d="M90 470 A360 360 0 0 1 330 130" fill="none" stroke="#d9463b" stroke-width="64"/><path d="M570 130 A360 360 0 0 1 810 470" fill="none" stroke="#1f9d63" stroke-width="64"/><g class="needle" style="transform-origin:450px 470px"><line x1="450" y1="470" x2="450" y2="150" stroke="#fff" stroke-width="18" stroke-linecap="round"/><circle cx="450" cy="470" r="34" fill="#fff"/></g><text x="70" y="515" fill="#ff8a7d" font-size="44" font-weight="900" font-family="Noto Sans, Noto Sans Malayalam">${esc(L.hype)}</text><text x="830" y="515" text-anchor="end" fill="#4fd394" font-size="44" font-weight="900" font-family="Noto Sans, Noto Sans Malayalam">${esc(L.real)}</text></svg><div class="stamp v-${String(d.verdictKey || "").replace(/\W+/g, "-")}" style="font-size:${size(d.verdict, "big", ml) * 0.72 | 0}px">${esc(d.verdict)}</div><div class="sub" style="text-align:center">${esc(d.reason)}</div>`,
       (c, a) => `${enter(c, a)}tl.fromTo("${c} .needle",{rotation:${ang > 0 ? -70 : 70}},{rotation:${ang > 0 ? -20 : 40},duration:.7,ease:"power2.inOut"},${a + 0.2});tl.to("${c} .needle",{rotation:${ang},duration:.9,ease:"elastic.out(1,.4)"},${a + 0.9});tl.fromTo("${c} .stamp",{scale:3,opacity:0,rotation:-20},{scale:1,opacity:1,rotation:-6,duration:.28,ease:"power4.in"},${a + 1.8});shake("${c} .sc",${a + 2.08});fade("${c} .sub",${a + 2.4});`);
-    add(3.0, `<div class="mid">${esc(L.right)}</div><div class="sub">${esc(L.commentRH)}</div><div class="lab" style="margin-top:40px">${esc(L.follow)}</div>`, (c, a) => `${enter(c, a)}pop("${c} .mid",${a + 0.1});fade("${c} .sub",${a + 0.6});fade("${c} .lab",${a + 1.2});`);
+    add(3.0, `<div class="mid">${esc(L.right)}</div><div class="sub">${esc(L.commentRH)}</div><div class="lab" style="margin-top:40px">${esc(d.follow || L.follow)}</div>`, (c, a) => `${enter(c, a)}pop("${c} .mid",${a + 0.1});fade("${c} .sub",${a + 0.6});fade("${c} .lab",${a + 1.2});`);
     end();
   } else if (job.template === "single") {
     const hk = d.hook || "";
@@ -73,7 +73,7 @@ export function punchReel(job) {
     question(); end();
   } else {
     // A top 5, the daily show, or the wrap of the day.
-    const st = (d.stories || []).slice(0, d.show ? 8 : 6), n = st.length;
+    const st = (d.stories || []).slice(0, 10), n = st.length;
     if (d.show) hook(2.2, `<div class="lab">${esc(tag.toUpperCase())}</div><div class="mid" style="font-size:${ml ? 96 : 110}px">${esc(String(d.title || "").replace(/\s*60.*$/, ""))}</div><div class="row"><span class="num ac" style="font-size:230px">60</span><span class="mid" style="font-size:${ml ? 56 : 80}px">${esc(ml ? "സെക്കൻഡിൽ" : "SECONDS")}</span></div><div class="sub">${esc(ml ? `${n} വാർത്തകൾ, ഒരു മിനിറ്റിൽ താഴെ` : `${n} stories, under a minute`)}</div>`);
     else hook(2.0, `<div class="lab">${esc(tag.toUpperCase())}</div><div class="row"><span class="num ac">${n}</span><span class="mid" style="font-size:${ml ? 62 : 76}px">${esc(ml || d.show ? d.title : `${L.stories}`)}</span></div><div class="sub">${esc(st[0]?.headline || "")}</div>`);
     st.forEach((s, i) => add(s.means ? 3.8 : 3.0, `<div class="row"><span class="badge">${i + 1}</span><span class="lab">${i + 1} / ${n}</span></div><div class="mid" style="font-size:${size(s.headline, "mid", ml) + 6}px">${words(s.headline, s.key, "a")}</div>${s.means ? `<div class="sub fx">${d.whyLabel ? `<b>${esc(d.whyLabel)}:</b> ` : ""}${esc(s.means)}</div>` : ""}`,
