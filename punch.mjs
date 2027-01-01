@@ -1,3 +1,4 @@
+import { drawings } from "./art.mjs";
 // The "punch" reel look: no narration, a hook that is on screen from the first frame, quick cuts, bold moving text
 // and an upbeat bed. Used when the engine sends data.look === "punch". Carousel slides still come from build.mjs.
 const W = 1080, H = 1920, BG = "#101a33";
@@ -34,7 +35,12 @@ export function punchReel(job) {
   const srcs = [...new Set(d.sources || (d.stories || []).flatMap(s => s.sources || []))].slice(0, 3);
   const scenes = [], A = [];
   let t = 0;
-  const add = (dur, html, anim, say = "") => { const i = scenes.length; dur = +(d.durs?.[i] || dur); scenes.push({ at: +t.toFixed(2), dur, html, say }); A.push(anim(`#c${i}`, t, i)); t += dur; };
+  // A drawing to put above the next scene's text: set art just before add(); add uses it once.
+  let art = null;
+  const DR = drawings(AC), drawn = (name, text = "") => { const x = DR[String(name || "").toLowerCase()]; return x ? { ...x, h: String(text).length > 120 ? 150 : String(text).length > 85 ? 190 : String(text).length > 60 ? 240 : 300 } : null; };
+  const add = (dur, html, anim, say = "") => { const i = scenes.length, p = art; art = null; dur = +(d.durs?.[i] || dur);
+    if (p) html = `<div class="art"><div class="artin" style="height:${p.h}px">${p.svg}</div></div>` + html;
+    scenes.push({ at: +t.toFixed(2), dur, html, say }); A.push(anim(`#c${i}`, t, i) + (p ? p.anim.replaceAll("{c}", `#c${i}`).replaceAll("{a}", String(+t.toFixed(2))) : "")); t += dur; };
   const enter = (id, at) => `enter("${id} .sc",${at});`;
   const question = () => {
     const q = d.question || (ml ? "ഈ വാർത്ത നിങ്ങളെ ബാധിക്കുമോ?" : "What do you think?");
@@ -50,6 +56,7 @@ export function punchReel(job) {
   if (Array.isArray(d.scenes) && d.scenes.length) {
     // A data or story explainer: a list of scenes the engine writes (hook, text, bars, counter, year, verdict).
     d.scenes.forEach((x, i) => {
+      art = drawn(x.draw, x.text || x.big || "");
       if (i === 0 || x.t === "hook") return hook(x.dur || 2.4, `${x.lab ? `<div class="lab">${esc(x.lab)}</div>` : ""}<div class="big ac" style="font-size:${size(x.big, "big", ml)}px">${esc(x.big)}</div>${x.sub ? `<div class="sub">${esc(x.sub)}</div>` : ""}`);
       if (x.t === "bars") {
         const items = (x.items || []).slice(0, 10), max = Math.max(...items.map(b => +b.value || 0), 1);
@@ -72,13 +79,15 @@ export function punchReel(job) {
     question(); end();
   } else if (job.template === "explainer") {
     hook(1.8, `<div class="big" style="font-size:${ml ? 120 : 170}px">${esc(L.real)}</div><div class="big" style="font-size:${ml ? 90 : 120}px">${ml ? "അതോ" : "OR"}</div><div class="big ac" style="font-size:${ml ? 120 : 170}px">${esc(L.hype)}?</div><div class="sub">${esc(d.openQ || L.guess)}</div>`);
+    const dw = d.draw || {};
+    art = drawn(dw.title, d.title);
     add(3.0, `<div class="mid" style="font-size:${size(d.title, "mid", ml) + 6}px">${words(d.title, "", "a")}</div>`, (c, a) => `${enter(c, a)}pop("${c} .a",${a + 0.1});`);
     const card = (label, text, dur = 3.6, strike = false) => add(dur, `<div class="lab">${esc(label)}</div><div class="mid" style="font-size:${size(text, "mid", ml)}px">${strike ? `<span class="x">${esc(text)}</span>` : words(text, "", "b")}</div>`,
       (c, a) => `${enter(c, a)}${strike ? `fade("${c} .x",${a + 0.1});tl.fromTo("${c} .x",{"--s":0},{"--s":1,duration:.4,ease:"power2.out"},${a + 1.4});` : `pop("${c} .b",${a + 0.1},0.05);`}`);
     const l2 = d.labels2 || {};
-    card(l2.claim || "THE CLAIM", d.claim);
-    for (const f of d.found || []) card(l2.found || "WHAT THE STUDY FOUND", f);
-    if (d.limits) card(l2.limits || "WHAT IT DOESN'T SHOW", d.limits, 3.6);
+    art = drawn(dw.claim, d.claim); card(l2.claim || "THE CLAIM", d.claim);
+    (d.found || []).forEach((f, k) => { art = drawn((dw.found || [])[k], f); card(l2.found || "WHAT THE STUDY FOUND", f); });
+    if (d.limits) { art = drawn(dw.limits, d.limits); card(l2.limits || "WHAT IT DOESN'T SHOW", d.limits, 3.6); }
     add(1.8, `<div class="mid" style="text-align:center">${esc(L.yourGuess)}</div><div class="cd" id="n3">3</div><div class="cd" id="n2">2</div><div class="cd" id="n1">1</div>`,
       (c, a) => `${enter(c, a)}${[3, 2, 1].map((n, i) => `tl.fromTo("${c} #n${n}",{scale:2,opacity:0},{scale:1,opacity:1,duration:.2},${a + 0.3 + i * 0.5});tl.to("${c} #n${n}",{opacity:0,duration:.1},${a + 0.7 + i * 0.5});`).join("")}`);
     const ang = NEEDLE[d.verdictKey] ?? 0;
@@ -112,6 +121,7 @@ export function punchReel(job) {
 .w{display:inline-block}.hi{color:${BG};background:${AC};padding:0 14px;border-radius:14px}.row{display:flex;align-items:center;gap:30px}
 .num{font-size:300px;font-weight:900;line-height:.9}.badge{display:inline-flex;align-items:center;justify-content:center;width:120px;height:120px;border-radius:30px;background:${AC};color:${BG};font-size:76px;font-weight:900}
 .timer{position:absolute;right:90px;top:210px;width:150px;height:150px;z-index:6}.timer span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:900}
+.art{display:flex;justify-content:center;margin-bottom:14px}.artin svg{height:100%;width:auto;max-width:720px;overflow:visible;display:block}
 .bars{display:flex;flex-direction:column;gap:18px}.bl{display:flex;align-items:center;gap:18px}.bn{width:230px;font-size:${ml ? 30 : 34}px;font-weight:800;line-height:1.1}.bt{flex:1;height:40px;border-radius:10px;background:#1d2c55;overflow:hidden}.bb{display:block;height:100%;background:${AC};border-radius:10px;transform-origin:0 50%}.bv{width:150px;font-size:34px;font-weight:900;color:${AC};text-align:right}
 .bar{position:absolute;left:0;top:0;height:14px;width:100%;background:${AC};transform-origin:0 50%;z-index:5}
 .head{position:absolute;left:90px;right:280px;top:230px;z-index:5;display:flex;flex-direction:column;gap:6px}.brand{font-size:44px;font-weight:900;letter-spacing:-.01em}.tag{font-size:28px;font-weight:700;color:#8f9bbd;line-height:1.3}
